@@ -2,10 +2,18 @@ import { Wizard, Academy, Availability } from "./editor.tsx";
 import { color, distance, rangeLabel, backlog, risk } from "./study.ts";
 import { Focus } from "./focus.tsx";
 import { warn } from "./messages.ts";
-import { useState, useEffect, useRef, type ReactNode } from "react";
+import {
+  useState,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  type ReactNode,
+} from "react";
 import { createRoot } from "react-dom/client";
 import {
   Layers,
+  Sun,
+  Moon,
   House,
   CalendarDays,
   BookOpen,
@@ -342,6 +350,28 @@ function App({ data }: { data: State }) {
   }
   const dark =
     s.theme === "Sistema" ? system : s.theme ? s.theme === "Oscuro" : s.dark;
+  const preference = s.theme ?? (s.dark ? "Oscuro" : "Claro");
+  const switchLabel = dark ? "Activar modo claro" : "Activar modo oscuro";
+  useLayoutEffect(() => {
+    document.documentElement.dataset.mode = dark ? "dark" : "light";
+    try {
+      localStorage.setItem("study-planner:theme", preference);
+    } catch {
+      // IndexedDB remains the source of truth if the startup hint is unavailable.
+    }
+  }, [dark, preference]);
+  async function changeTheme(value: State["theme"]) {
+    if (busy.current) return;
+    busy.current = true;
+    try {
+      set(await save({ ...s, theme: value }, s.rev));
+      revert((old) => old && { ...old, theme: value });
+    } catch (error) {
+      warn(String(error));
+    } finally {
+      busy.current = false;
+    }
+  }
   const create = (g?: Goal) =>
     selected
       ? open(
@@ -525,6 +555,14 @@ function App({ data }: { data: State }) {
       <main>
         <header>
           <h1>{nav[view]}</h1>
+          <button
+            className="theme-switch"
+            title={switchLabel}
+            aria-label={switchLabel}
+            onClick={() => changeTheme(dark ? "Claro" : "Oscuro")}
+          >
+            {dark ? <Sun /> : <Moon />}
+          </button>
           <button
             aria-label="Buscar"
             onClick={() => {
@@ -922,9 +960,9 @@ function App({ data }: { data: State }) {
                   Tema
                   <select
                     aria-label="Tema"
-                    value={s.theme ?? (s.dark ? "Oscuro" : "Claro")}
+                    value={preference}
                     onChange={(e) =>
-                      commit({ ...s, theme: e.target.value as State["theme"] })
+                      changeTheme(e.target.value as State["theme"])
                     }
                   >
                     <option>Sistema</option>
@@ -1045,9 +1083,19 @@ read()
   .then((data) => root.render(<App data={data} />))
   .catch(() =>
     root.render(
-      <p>
-        No se pudo abrir la agenda. Comprueba los permisos de almacenamiento y
-        recarga.
-      </p>,
+      <div className="welcome" role="alert">
+        <img
+          src={import.meta.env.BASE_URL + "logo.svg"}
+          width="62"
+          height="62"
+          alt=""
+        />
+        <strong>No se pudo abrir la agenda</strong>
+        <p>
+          Comprueba el espacio disponible y los permisos de almacenamiento del
+          navegador.
+        </p>
+        <button onClick={() => location.reload()}>Volver a intentar</button>
+      </div>,
     ),
   );

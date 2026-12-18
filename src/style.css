@@ -787,3 +787,40 @@ dialog {
     flex-basis: 100%;
   }
 }
+.theme-switch {
+  color: var(--fg);
+  background: var(--side);
+  border-radius: 50%;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+}
+.dark .theme-switch {
+  color: #ffd27a;
+}
+.theme-switch:hover {
+  background: var(--light);
+}
+.dark .warning {
+  background: #3d301e;
+  color: #ffe1a3;
+}
+@media (max-width: 440px) {
+  header h1 {
+    font-size: clamp(17px, 5vw, 22px);
+  }
+  header .theme-switch {
+    width: 34px;
+    height: 34px;
+  }
+  header .primary {
+    gap: 4px;
+    padding-inline: 7px;
+  }
+}
+@media (max-width: 359px) {
+  header h1 {
+    flex-basis: 100%;
+    margin-bottom: 4px;
+  }
+}

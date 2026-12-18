@@ -1,1 +1,116 @@
-<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Study Planner</title><link rel="manifest" href="./app.webmanifest"><div id="root">Cargando agenda…</div><script type="module" src="/src/main.tsx"></script></html>
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Study Planner</title>
+    <link rel="manifest" href="./app.webmanifest" />
+    <link rel="icon" href="./logo.svg" />
+    <script>
+      // Apply the last preference before the main bundle or IndexedDB is ready.
+      let appearance;
+      try {
+        appearance = localStorage.getItem("study-planner:theme");
+      } catch {}
+      document.documentElement.dataset.mode =
+        appearance === "Oscuro" ||
+        (appearance !== "Claro" &&
+          matchMedia("(prefers-color-scheme: dark)").matches)
+          ? "dark"
+          : "light";
+    </script>
+    <style>
+      :root {
+        color-scheme: light;
+        --canvas: #fff;
+        --ink: #101c32;
+        --sub: #516078;
+        --track: #e5edfc;
+        --accent: #075fee;
+        background: var(--canvas);
+      }
+      :root[data-mode="dark"] {
+        color-scheme: dark;
+        --canvas: #111928;
+        --ink: #f1f5ff;
+        --sub: #bdcbe1;
+        --track: #293954;
+        --accent: #8ebaff;
+      }
+      body {
+        margin: 0;
+      }
+      .welcome {
+        display: grid;
+        place-content: center;
+        justify-items: center;
+        min-height: 100vh;
+        min-height: 100dvh;
+        color: var(--ink);
+        font:
+          15px/1.5 "Segoe UI",
+          sans-serif;
+        text-align: center;
+        padding-inline: 24px;
+      }
+      .welcome img {
+        box-shadow: 0 10px 24px #075fee26;
+        border-radius: 22%;
+      }
+      .welcome strong {
+        font-size: 28px;
+        letter-spacing: -0.9px;
+        margin: 17px 0 3px;
+      }
+      .welcome p {
+        color: var(--sub);
+        margin: 0;
+        max-width: 36ch;
+      }
+      .loading-track {
+        width: 180px;
+        height: 4px;
+        background: var(--track);
+        border-radius: 8px;
+        overflow: hidden;
+        margin: 22px 0;
+      }
+      .loading-track::after {
+        content: "";
+        display: block;
+        width: 45%;
+        height: 100%;
+        border-radius: inherit;
+        background: var(--accent);
+        animation: slide 1.15s ease-in-out infinite alternate;
+      }
+      @keyframes slide {
+        to {
+          transform: translateX(122%);
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .loading-track::after {
+          animation: none;
+          width: 100%;
+        }
+      }
+      .welcome button {
+        background: #075fee;
+        color: white;
+        margin-top: 22px;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="root">
+      <div class="welcome" role="status">
+        <img src="./logo.svg" alt="" width="62" height="62" />
+        <strong>Study Planner</strong>
+        <p>Preparando tu jornada…</p>
+        <div class="loading-track" aria-hidden="true"></div>
+      </div>
+    </div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
