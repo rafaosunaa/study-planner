@@ -10,7 +10,7 @@ import {
   backlog,
   risk,
 } from "./study.ts";
-import { Focus } from "./focus.tsx";
+import { Focus, timerValue } from "./focus.tsx";
 import { warn } from "./messages.ts";
 import {
   useState,
@@ -128,21 +128,33 @@ function App({ data }: { data: State }) {
     const media = matchMedia("(prefers-color-scheme: dark)");
     media.onchange = () => theme(media.matches);
     if (import.meta.env.PROD && "serviceWorker" in navigator)
-      navigator.serviceWorker.register("./sw.js").then((reg) => {
-        if (reg.waiting) offer(reg.waiting);
-        reg.onupdatefound = () => {
-          const worker = reg.installing;
-          if (worker)
-            worker.onstatechange = () => {
-              if (
-                worker.state === "installed" &&
-                navigator.serviceWorker.controller
-              )
-                offer(worker);
-            };
-        };
-        window.addEventListener("focus", () => void reg.update());
-      });
+      navigator.serviceWorker
+        .register("./sw.js", { updateViaCache: "none" })
+        .then((reg) => {
+          const available = (worker: ServiceWorker) => {
+            if (recovering) worker.postMessage("update");
+            else offer(worker);
+          };
+          if (reg.waiting) available(reg.waiting);
+          reg.onupdatefound = () => {
+            const worker = reg.installing;
+            if (worker)
+              worker.onstatechange = () => {
+                if (
+                  worker.state === "installed" &&
+                  navigator.serviceWorker.controller
+                )
+                  available(worker);
+              };
+          };
+          window.addEventListener(
+            "focus",
+            () => void reg.update().catch(() => {}),
+          );
+        })
+        .catch(() => {
+          /* Online use is possible without offline storage. */
+        });
   }, []);
   const busy = useRef(false);
   const open = (title: string, content: ReactNode) => show({ title, content });
@@ -807,9 +819,7 @@ function App({ data }: { data: State }) {
                       className="primary start"
                       onClick={() => focus(first)}
                     >
-                      {localStorage.getItem("focus-" + first.id)
-                        ? "Retomar"
-                        : "Empezar"}
+                      {timerValue("focus-" + first.id) ? "Retomar" : "Empezar"}
                     </button>
                     <div className="actions">
                       <button onClick={() => progress(first)}>Registrar</button>
@@ -877,7 +887,7 @@ function App({ data }: { data: State }) {
                       {item(x)}
                       {i > 0 && !daily.slice(0, i).some((y) => y.g === x.g) && (
                         <button onClick={() => focus(x)}>
-                          {localStorage.getItem("focus-" + x.id)
+                          {timerValue("focus-" + x.id)
                             ? "Retomar"
                             : "Estudiar ahora"}
                         </button>
@@ -1269,24 +1279,33 @@ function App({ data }: { data: State }) {
     </div>
   );
 }
-const root = createRoot(document.getElementById("root")!);
+const recovering = new URLSearchParams(location.search).has("recuperar");
+if (recovering)
+  history.replaceState(null, "", location.pathname + location.hash);
+const startup = document.getElementById("startup");
+if (startup) startup.dataset.step = "storage";
+function failure(storage: boolean) {
+  return (
+    <div className="welcome" role="alert">
+      <img
+        src={import.meta.env.BASE_URL + "logo.svg"}
+        width="62"
+        height="62"
+        alt=""
+      />
+      <strong>No se pudo abrir la agenda</strong>
+      <p>
+        {storage
+          ? "Comprueba que el navegador permita guardar datos de este sitio y que haya espacio disponible. Cierra las demás pestañas de Study Planner."
+          : "Vuelve a abrir la versión actual. La agenda guardada en este navegador se conserva."}
+      </p>
+      <a href={"./?recuperar=" + Date.now()}>Volver a abrir sin borrar datos</a>
+    </div>
+  );
+}
+const root = createRoot(document.getElementById("root")!, {
+  onUncaughtError: () => root.render(failure(false)),
+});
 read()
   .then((data) => root.render(<App data={data} />))
-  .catch(() =>
-    root.render(
-      <div className="welcome" role="alert">
-        <img
-          src={import.meta.env.BASE_URL + "logo.svg"}
-          width="62"
-          height="62"
-          alt=""
-        />
-        <strong>No se pudo abrir la agenda</strong>
-        <p>
-          Comprueba el espacio disponible y los permisos de almacenamiento del
-          navegador.
-        </p>
-        <button onClick={() => location.reload()}>Volver a intentar</button>
-      </div>,
-    ),
-  );
+  .catch(() => root.render(failure(true)));

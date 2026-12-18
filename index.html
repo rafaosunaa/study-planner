@@ -4,6 +4,33 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Study Planner</title>
+    <script>
+      // This guard must also run when the application module cannot load.
+      function startupHelp() {
+        const panel = document.getElementById("startup");
+        if (!panel) return;
+        panel.setAttribute("role", "alert");
+        panel.querySelector(".loading-track").remove();
+        panel.querySelector("p").textContent =
+          panel.dataset.step === "storage"
+            ? "El navegador tarda en abrir la agenda local. Cierra las demás pestañas de Study Planner y comprueba que este sitio pueda guardar datos."
+            : "No se pudo iniciar Study Planner. Comprueba tu conexión y vuelve a abrir la versión actual.";
+        panel.removeAttribute("id");
+        panel.querySelector("a").hidden = false;
+      }
+      setTimeout(startupHelp, 12000);
+      window.addEventListener(
+        "error",
+        function (event) {
+          if (event.target instanceof HTMLScriptElement || event.error) {
+            if (document.readyState === "loading")
+              document.addEventListener("DOMContentLoaded", startupHelp);
+            else startupHelp();
+          }
+        },
+        true,
+      );
+    </script>
     <link rel="manifest" href="./app.webmanifest" />
     <link rel="icon" href="./logo.svg" />
     <script>
@@ -95,7 +122,11 @@
           width: 100%;
         }
       }
-      .welcome button {
+      .welcome button,
+      .welcome a {
+        padding: 10px 18px;
+        border-radius: 9px;
+        text-decoration: none;
         background: #075fee;
         color: white;
         margin-top: 22px;
@@ -104,11 +135,20 @@
   </head>
   <body>
     <div id="root">
-      <div class="welcome" role="status">
+      <div class="welcome" id="startup" role="status">
         <img src="./logo.svg" alt="" width="62" height="62" />
         <strong>Study Planner</strong>
         <p>Preparando tu jornada…</p>
         <div class="loading-track" aria-hidden="true"></div>
+        <a
+          hidden
+          href="./?recuperar=1"
+          onclick="this.href = './?recuperar=' + Date.now()"
+          >Volver a abrir sin borrar datos</a
+        >
+        <noscript
+          >Activa JavaScript para este sitio y recarga la página.</noscript
+        >
       </div>
     </div>
     <script type="module" src="/src/main.tsx"></script>

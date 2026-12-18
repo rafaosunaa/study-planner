@@ -1,9 +1,13 @@
 import { openDB } from "idb";
 import { initial, validate, type State } from "./model.ts";
-const db = openDB("study-planner", 1, {
-  upgrade: (d) => d.createObjectStore("state"),
-});
+function connect() {
+  return openDB("study-planner", 1, {
+    upgrade: (d) => d.createObjectStore("state"),
+  });
+}
+let db: ReturnType<typeof connect>;
 export async function read() {
+  db = connect();
   const database = await db;
   const raw = await database.get("state", "current");
   if (raw && !raw.extra && !(await database.get("state", "before-v2")))

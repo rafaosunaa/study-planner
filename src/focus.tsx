@@ -2,6 +2,20 @@ import { FileLink } from "./courses.tsx";
 import { useEffect, useState } from "react";
 import type { State, Slot } from "./model.ts";
 import { rangeStart, rangeLabel } from "./study.ts";
+export function timerValue(key: string) {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+function storeTimer(key: string, value: string) {
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+    /* The running timer remains in memory. */
+  }
+}
 type Timer = {
   key: string;
   minutes: number;
@@ -23,7 +37,7 @@ export function Focus({
   const key = "focus-" + x.id;
   const [timer, set] = useState<Timer>(
     () =>
-      JSON.parse(localStorage.getItem(key) ?? "null") ?? {
+      JSON.parse(timerValue(key) ?? "null") ?? {
         key,
         start: 0,
         minutes: 0,
@@ -40,10 +54,10 @@ export function Focus({
   }, []);
   useEffect(() => {
     if (!timer.minutes) return;
-    localStorage.setItem(key, JSON.stringify(timer));
+    storeTimer(key, JSON.stringify(timer));
     return () => {
-      if (timer.start && localStorage.getItem(key) === JSON.stringify(timer)) {
-        localStorage.setItem(
+      if (timer.start && timerValue(key) === JSON.stringify(timer)) {
+        storeTimer(
           key,
           JSON.stringify({
             ...timer,
@@ -157,10 +171,7 @@ export function Focus({
       {timer.minutes > 0 && (
         <button
           onClick={() => {
-            localStorage.setItem(
-              key,
-              JSON.stringify({ ...timer, start: 0, elapsed }),
-            );
+            storeTimer(key, JSON.stringify({ ...timer, start: 0, elapsed }));
             finish(total ? Math.max(1, Math.round(total / 60000)) : 0);
           }}
         >

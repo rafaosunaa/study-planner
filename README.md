@@ -54,3 +54,7 @@ El proyecto no concede por ahora licencia de reutilización. Dependencias direct
 En una asignatura, añade el temario, vincúlalo al examen y pulsa **Preparar examen**. Puedes elegir páginas, ejercicios, preguntas o minutos para cada recurso. En los PDF nuevos se intenta detectar la extensión localmente. Usa la numeración del archivo, incluida la portada. El porcentaje del examen pondera las unidades realizadas por el tiempo estimado de cada recurso. La alerta indica trabajo pendiente sin hueco en el plan actual.
 
 Desde **Hoy**, abre el PDF de la sesión en su primera página prevista. El cronómetro se pausa al cerrar el diálogo y se recupera con **Retomar** mientras siga el mismo bloque. Registra el tiempo, deja una nota para continuar y, si quieres, escribe una ficha. Abre **Fichas de repaso** y pulsa **Guardar ronda** para aplicar las fechas. Otra vez programa mañana, Difícil en dos días y Bien en 3, 7, 15 o 30 días según los aciertos consecutivos. El historial de siete días suma los minutos registrados y excluye las estimaciones sin registrar.
+
+### Recuperar el inicio
+
+Si una instalación antigua se queda en la portada, abre [la ruta de recuperación](https://rafaosunaa.github.io/study-planner/?recuperar=1) en el mismo perfil. Con conexión, esta ruta evita la portada antigua y solicita activar la actualización disponible. No borres los datos del sitio. Si la agenda local no responde tras 12 segundos, cierra las demás pestañas y comprueba los permisos de almacenamiento y JavaScript del sitio.
