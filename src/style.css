@@ -824,3 +824,199 @@ dialog {
     margin-bottom: 4px;
   }
 }
+.courseTitle {
+  padding: 16px 0 24px;
+}
+.courseTitle h2 {
+  font-size: 28px;
+}
+.courseTitle svg,
+.folders svg,
+.exam-entry svg {
+  color: var(--blue);
+}
+.courseTitle .primary svg {
+  color: white;
+}
+.course .row,
+.courses .row,
+.course article,
+.exam-entry,
+.courseTitle .actions {
+  flex-wrap: wrap;
+}
+.course article .grow {
+  min-width: min(210px, 100%);
+}
+.folders {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr));
+  gap: 12px;
+}
+.folders button,
+.exam-entry {
+  background: var(--side);
+  text-align: left;
+  justify-content: flex-start;
+  padding: 15px;
+  gap: 14px;
+  min-width: 0;
+}
+.folders strong {
+  font-size: 17px;
+}
+.folders button:hover,
+.exam-entry:hover {
+  background: var(--light);
+}
+.folders button > svg:first-child,
+.courseTitle h2 svg {
+  width: 26px;
+  height: 26px;
+}
+.course .exam {
+  padding: 16px 0;
+  border-top: 1px solid var(--line);
+}
+.course .exam .actions {
+  margin-top: 14px;
+}
+.course .exam a,
+.course .exam details {
+  margin: 8px 0 0;
+}
+.course .exam h3 {
+  margin: 0;
+}
+.course .row select {
+  font-size: 14px;
+}
+.course article small {
+  margin-top: 5px;
+}
+.picklist {
+  max-height: 210px;
+  overflow: auto;
+  background: var(--side);
+  padding: 14px;
+  border-radius: 12px;
+}
+.picklist label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px;
+  cursor: pointer;
+  margin: 0;
+}
+.picklist label small {
+  margin-left: auto;
+}
+.drop {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  background: var(--side);
+  border: 1px dashed var(--blue);
+  border-radius: 14px;
+  text-align: center;
+  padding: 20px;
+  cursor: pointer;
+}
+.drop > svg {
+  color: var(--blue);
+  width: 30px;
+  height: 30px;
+}
+.drop input[type="file"] {
+  font-size: 14px;
+  border: none;
+}
+.drop input::file-selector-button {
+  background: var(--light);
+  color: var(--blue);
+  border: none;
+  padding: 9px;
+  border-radius: 7px;
+  cursor: pointer;
+}
+.exam-flag {
+  color: var(--blue);
+  font-weight: 650;
+}
+.exam-entry {
+  margin-bottom: 10px;
+}
+.upcoming {
+  display: flex;
+  gap: 10px;
+  overflow: auto;
+  margin: 10px 0 20px;
+}
+.upcoming .exam-entry {
+  flex: none;
+  max-width: 100%;
+}
+.goals-title {
+  margin: 20px 0 14px;
+}
+dialog .fields details .fields {
+  padding: 12px 0;
+}
+@media (max-width: 600px) {
+  .courseTitle .actions {
+    flex: 1 0 100%;
+  }
+  .courseTitle .actions button {
+    flex: 1;
+    font-size: 13px;
+  }
+  .courseTitle h2 {
+    font-size: 24px;
+  }
+  .month .exam-flag {
+    font-size: 9px;
+  }
+}
+.course-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  gap: 18px;
+  align-items: start;
+}
+.course-grid section {
+  min-width: 0;
+}
+.course-grid .exam a,
+.course-grid article a {
+  text-decoration: none;
+  padding: 6px 0;
+}
+.course-grid a:hover {
+  text-decoration: underline;
+}
+.course-grid article {
+  padding: 12px 0;
+}
+.course-grid .row button,
+.course-grid article button {
+  font-size: 13px;
+  color: var(--muted);
+}
+.course-grid h3 {
+  font-size: 16px;
+}
+.course-grid .exam small {
+  margin-bottom: 10px;
+}
+.course-grid .exam .actions {
+  margin-top: 20px;
+}
+.course-grid .exam .actions button {
+  font-size: 14px;
+}
+@media (max-width: 1130px) {
+  .course-grid {
+    display: block;
+  }
+}

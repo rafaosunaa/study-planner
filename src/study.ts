@@ -21,7 +21,7 @@ export const distance = (date: string, from = today()) =>
 export const color = (g: Goal) =>
   "hsl(" +
   [212, 262, 320, 191, 235, 290, 201, 275, 309][
-    Array.from(g.subject || g.group || g.name).reduce(
+    Array.from(g.courseId || g.subject || g.group || g.name).reduce(
       (a, c) => (a * 31 + c.charCodeAt(0)) >>> 0,
       0,
     ) % 9
@@ -193,6 +193,8 @@ export function remember(s: State, g: Goal, rating: string, date: string) {
     goals.push({
       ...blank(g.area),
       related: source,
+      courseId: g.courseId,
+      materialId: g.materialId,
       bundle: g.bundle || source,
       subject: g.subject || g.name,
       name:

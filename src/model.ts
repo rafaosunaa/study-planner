@@ -22,6 +22,49 @@ const area = z.object({
   icon: z.string(),
   priority: num,
 });
+const course = z.object({ id: key, area: key, name: title });
+const exam = z.object({
+  id: key,
+  course: key,
+  name: title,
+  date,
+  time: z
+    .string()
+    .regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/)
+    .or(z.literal("")),
+  place: z.string(),
+  materials: z.array(key),
+});
+const material = z
+  .object({
+    id: key,
+    course: key,
+    name: title,
+    category: z.enum([
+      "Temario",
+      "Apuntes",
+      "Ejercicios",
+      "Exámenes anteriores",
+      "Otro",
+    ]),
+    filename: z.string().optional(),
+    data: z.string().optional(),
+    url: z.string().optional(),
+    text: z.string().optional(),
+  })
+  .refine(
+    (m) =>
+      m.url
+        ? /^https?:\/\//i.test(m.url) &&
+          URL.canParse(m.url) &&
+          !new URL(m.url).username &&
+          !new URL(m.url).password
+        : !!((m.data && m.filename) || m.text?.trim()),
+    "Revisa el enlace o el archivo.",
+  );
+export type Course = z.infer<typeof course>;
+export type Exam = z.infer<typeof exam>;
+export type Material = z.infer<typeof material>;
 export const goal = z.object({
   id: key,
   area: key,
@@ -56,6 +99,9 @@ export const goal = z.object({
   rehearsal: num.default(50),
   mock: z.number().min(0).max(1000).default(3),
   bundle: key.optional(),
+  courseId: key.optional(),
+  examId: key.optional(),
+  materialId: key.optional(),
   kind: z.enum(["Examen", "Actividad", "Otro"]).default("Otro"),
   subject: z.string().default(""),
   factor: z.number().min(1).max(3).default(1),
@@ -91,6 +137,9 @@ const schema = z.object({
   schema: z.literal(1),
   rev: num,
   areas: z.array(area),
+  courses: z.array(course).default([]),
+  exams: z.array(exam).default([]),
+  materials: z.array(material).default([]),
   goals: z.array(goal),
   slots: z.array(slot),
   log: z.array(progress),
@@ -127,6 +176,9 @@ export const initial = (): State => ({
   rev: 0,
   areas: [blankArea("Universidad"), blankArea("Oposiciones", "#8553d6")],
   goals: [],
+  courses: [],
+  exams: [],
+  materials: [],
   slots: [],
   log: [],
   week: Array.from({ length: 7 }, () => [0, 0]),
@@ -181,10 +233,43 @@ export const minutes = (g: Goal, q: number) =>
   Math.ceil((q * 60 * g.factor) / g.rate);
 export function validate(data: unknown) {
   const s = schema.parse(data);
-  for (const rows of [s.areas, s.goals, s.log, s.slots, ...s.history])
+  for (const rows of [
+    s.areas,
+    s.courses,
+    s.exams,
+    s.materials,
+    s.goals,
+    s.log,
+    s.slots,
+    ...s.history,
+  ])
     if (new Set(rows.map((r) => r.id)).size !== rows.length)
       throw Error("Identificador repetido");
+  for (const c of s.courses)
+    if (!s.areas.some((a) => a.id === c.area))
+      throw Error("Área de la asignatura inexistente");
+  for (const x of [...s.materials, ...s.exams])
+    if (!s.courses.some((c) => c.id === x.course))
+      throw Error("Asignatura inexistente");
+  for (const x of s.exams)
+    if (
+      x.materials.some(
+        (k) => !s.materials.some((m) => m.course === x.course && m.id === k),
+      )
+    )
+      throw Error("Material ajeno al examen");
   for (const g of s.goals) {
+    if (
+      (g.courseId &&
+        !s.courses.some((c) => c.id === g.courseId && c.area === g.area)) ||
+      (g.examId &&
+        !s.exams.some((e) => e.id === g.examId && e.course === g.courseId)) ||
+      (g.materialId &&
+        !s.materials.some(
+          (m) => m.id === g.materialId && m.course === g.courseId,
+        ))
+    )
+      throw Error("Revisa la asignatura del objetivo.");
     if (
       !s.areas.some((a) => a.id === g.area) ||
       done(s, g.id) > g.total ||

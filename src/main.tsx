@@ -1,3 +1,5 @@
+import { CourseForm, Courses, CoursePanel, FileLink } from "./courses.tsx";
+import type { Course } from "./model.ts";
 import { Wizard, Academy, Availability } from "./editor.tsx";
 import { color, distance, rangeLabel, backlog, risk } from "./study.ts";
 import { Focus } from "./focus.tsx";
@@ -137,7 +139,7 @@ function App({ data }: { data: State }) {
   const busy = useRef(false);
   const open = (title: string, content: ReactNode) => show({ title, content });
   const commit: Commit = async (next, message = "Cambios guardados") => {
-    if (busy.current) return;
+    if (busy.current) return false;
     busy.current = true;
     try {
       const updated = await save(next, s.rev);
@@ -153,10 +155,40 @@ function App({ data }: { data: State }) {
           ? "No se pudo guardar. Comprueba el espacio disponible."
           : String(err),
       );
+      return false;
     } finally {
       busy.current = false;
     }
   };
+  const [courseId, chooseCourse] = useState("");
+  const course = s.courses.find(
+    (c) =>
+      c.id === courseId &&
+      c.area === area &&
+      s.areas.some(
+        (a) =>
+          a.id === c.area &&
+          a.status !== "Papelera" &&
+          a.status !== "Archivada",
+      ),
+  );
+  const exams = s.exams
+    .filter((e) =>
+      s.courses.some(
+        (c) =>
+          c.id === e.course &&
+          (!area || c.area === area) &&
+          s.areas.some(
+            (a) =>
+              a.id === c.area &&
+              a.status !== "Papelera" &&
+              a.status !== "Archivada",
+          ),
+      ),
+    )
+    .sort(
+      (a, b) => a.date.localeCompare(b.date) || a.time.localeCompare(b.time),
+    );
   const props = { s, commit };
   const aBy = (key: string) => s.areas.find((a) => a.id === key)!;
   const gBy = (key: string) => s.goals.find((g) => g.id === key)!;
@@ -167,6 +199,7 @@ function App({ data }: { data: State }) {
     toggle(false);
     go(i);
     filter(key);
+    chooseCourse("");
     query("");
     if (i === 0) {
       pick(today());
@@ -174,13 +207,47 @@ function App({ data }: { data: State }) {
     }
     if (window.innerWidth <= 800) toggle(false);
   };
+  function enter(c: Course) {
+    navigate(2, c.area);
+    chooseCourse(c.id);
+    window.scrollTo(0, 0);
+  }
+  function courseForm(c?: Course) {
+    open(
+      c ? "Editar asignatura" : "Nueva asignatura",
+      <CourseForm {...props} area={area} c={c} enter={enter} />,
+    );
+  }
+  function examList(day?: string) {
+    return exams
+      .filter((e) => (day ? e.date === day : e.date >= today()))
+      .slice(0, day ? undefined : 3)
+      .map((e) => {
+        const c = s.courses.find((c) => c.id === e.course)!;
+        return (
+          <button key={e.id} className="exam-entry" onClick={() => enter(c)}>
+            <CalendarDays />
+            <span>
+              {c.name} · {e.name}
+              <small>
+                {new Date(e.date + "T12:00Z").toLocaleDateString("es-ES")}{" "}
+                {e.time} {e.place}
+              </small>
+            </span>
+          </button>
+        );
+      });
+  }
   const editArea = (a?: State["areas"][number]) =>
     open(a ? "Editar área" : "Nueva área", <AreaForm {...props} a={a} />);
   const edit = (g?: Goal) =>
     selected
       ? open(
-          g ? "Editar objetivo" : "Añadir objetivo",
-          <GoalForm {...props} g={g ?? { ...blank(selected), start: date }} />,
+          g && s.goals.includes(g) ? "Editar tarea" : "Nueva tarea",
+          <GoalForm
+            {...props}
+            g={g ?? { ...blank(selected), courseId: course?.id }}
+          />,
         )
       : editArea();
   const availability = () => open("Mi horario", <Availability {...props} />);
@@ -191,6 +258,7 @@ function App({ data }: { data: State }) {
   const goals = s.goals.filter(
     (g) =>
       (!area || g.area === area) &&
+      (!course || g.courseId === course.id) &&
       aBy(g.area).status !== "Papelera" &&
       [g.subject, g.name, g.group, g.notes, g.unit]
         .join(" ")
@@ -218,6 +286,11 @@ function App({ data }: { data: State }) {
     .sort((a, b) => a.due.localeCompare(b.due));
   const link = (g: Goal) => (
     <>
+      {s.materials
+        .filter((m) => m.id === g.materialId)
+        .map((m) => (
+          <FileLink key={m.id} m={m} />
+        ))}
       {g.url && (
         <a target="_blank" rel="noreferrer" href={g.url}>
           Recurso <ArrowUpRight />
@@ -376,19 +449,23 @@ function App({ data }: { data: State }) {
     selected
       ? open(
           g ? "Editar objetivo" : "Nuevo objetivo",
-          <Wizard {...props} area={selected} edit={g} />,
+          <Wizard {...props} area={selected} courseId={course?.id} edit={g} />,
         )
       : editArea();
   const importer = () =>
-    open("Importar contenido", <ImportForm {...props} area={selected} />);
+    open(
+      "Importar contenido",
+      <ImportForm {...props} courseId={course?.id} area={selected} />,
+    );
   const academy = () =>
     open("Calendario de academia", <Academy {...props} area={selected} />);
   const plus = () =>
     open(
       "Nuevo",
       <>
+        <button onClick={() => courseForm()}>Nueva asignatura</button>
         <button onClick={() => create()}>Nuevo objetivo</button>
-        <button onClick={() => edit()}>Sesión fija o contenido simple</button>
+        <button onClick={() => edit()}>Nueva tarea</button>
         <button onClick={importer}>Importar</button>
         <button onClick={academy}>Calendario de academia</button>
         <button onClick={() => editArea()}>Nueva área</button>
@@ -554,7 +631,7 @@ function App({ data }: { data: State }) {
       <nav>{navigation}</nav>
       <main>
         <header>
-          <h1>{nav[view]}</h1>
+          <h1>{course ? "Asignatura" : nav[view]}</h1>
           <button
             className="theme-switch"
             title={switchLabel}
@@ -566,6 +643,7 @@ function App({ data }: { data: State }) {
           <button
             aria-label="Buscar"
             onClick={() => {
+              query("");
               toggle(!menu);
               if (!menu) go(2);
             }}
@@ -658,6 +736,9 @@ function App({ data }: { data: State }) {
               Descansar
             </button>
           </div>
+        )}
+        {view === 0 && examList().length > 0 && (
+          <div className="upcoming">{examList()}</div>
         )}
         {view === 0 && (
           <>
@@ -806,12 +887,16 @@ function App({ data }: { data: State }) {
             </div>
           </>
         )}
-        {view > 0 && view < 3 && (
+        {view > 0 && view < 3 && !course && (
           <div className="actions filters">
             <select
               aria-label="Área"
               value={area}
-              onChange={(e) => filter(e.target.value)}
+              onChange={(e) => {
+                filter(e.target.value);
+                chooseCourse("");
+                query("");
+              }}
             >
               <option value="">Todas las áreas</option>
               {visible.map((a) => (
@@ -885,6 +970,9 @@ function App({ data }: { data: State }) {
                       onClick={() => pick(d)}
                     >
                       {+d.slice(8)}
+                      {exams.some((e) => e.date === d) && (
+                        <small className="exam-flag">Examen</small>
+                      )}
                       <small>
                         {duration(
                           sum(list, (x) => x.m) +
@@ -908,6 +996,7 @@ function App({ data }: { data: State }) {
             )}
             <section>
               <h2>{fmt(date)}</h2>
+              {examList(date)}
               {daily.map((x) => item(x))}
               {actual.map((x) => item({ ...x, h: 0, lock: false }, true))}
               <button onClick={() => edit({ ...blank(selected), fixed: date })}>
@@ -918,19 +1007,49 @@ function App({ data }: { data: State }) {
         )}
         {view === 2 && (
           <>
-            <div className="actions filters">
-              <button onClick={importer}>
-                <Upload />
-                Importar
-              </button>
-              <button onClick={academy}>Calendario de academia</button>
-            </div>
-            {!groups.length && <p>No hay objetivos para esta selección.</p>}
+            {course ? (
+              <CoursePanel
+                key={course.id}
+                {...props}
+                c={course}
+                search={search}
+                rename={() => courseForm(course)}
+                open={open}
+                back={() => navigate(2, course.area)}
+              />
+            ) : (
+              <Courses
+                s={s}
+                area={area}
+                search={search}
+                enter={enter}
+                create={() => courseForm()}
+              />
+            )}
+            {!course && (
+              <div className="actions filters">
+                <button onClick={importer}>
+                  <Upload />
+                  Importar
+                </button>
+                <button onClick={academy}>Calendario de academia</button>
+              </div>
+            )}
+            {groups.length > 0 && (
+              <div className="row goals-title">
+                <h2>Objetivos de estudio</h2>
+                {course && (
+                  <button onClick={plan}>Actualizar plan del área</button>
+                )}
+              </div>
+            )}
             {groups.filter((l) => !complete(l)).map(card)}
-            <details>
-              <summary>Terminados ({groups.filter(complete).length})</summary>
-              {groups.filter(complete).map(card)}
-            </details>
+            {groups.some(complete) && (
+              <details>
+                <summary>Terminados ({groups.filter(complete).length})</summary>
+                {groups.filter(complete).map(card)}
+              </details>
+            )}
             {!!s.batch.length && (
               <button onClick={() => eraseBatch(s, commit)}>
                 Deshacer importación
@@ -1040,6 +1159,24 @@ function App({ data }: { data: State }) {
                       "BEGIN:VCALENDAR",
                       "VERSION:2.0",
                       "PRODID:-//Study Planner//ES",
+                      ...exams.flatMap((e) => [
+                        "BEGIN:VEVENT",
+                        "UID:" + e.id + "@study-planner",
+                        "DTSTAMP:" +
+                          new Date().toISOString().replace(/[-:]|\.\d+/g, ""),
+                        (e.time ? "DTSTART:" : "DTSTART;VALUE=DATE:") +
+                          e.date.replaceAll("-", "") +
+                          (e.time ? "T" + e.time.replace(":", "") + "00" : ""),
+                        "SUMMARY:" +
+                          [
+                            s.courses.find((c) => c.id === e.course)?.name,
+                            e.name,
+                          ]
+                            .join(" · ")
+                            .replace(/[\r\n,;]/g, " "),
+                        "LOCATION:" + e.place.replace(/[\r\n,;]/g, " "),
+                        "END:VEVENT",
+                      ]),
                       ...slots.flatMap((x) => [
                         "BEGIN:VEVENT",
                         "UID:" + x.id + "@study-planner",

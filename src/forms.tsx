@@ -16,7 +16,7 @@ import {
 } from "./model.ts";
 import { csv, download, encode, fingerprint, inspect } from "./imports.ts";
 import { normalize } from "./planner.ts";
-export type Commit = (s: State, message?: string) => Promise<void>;
+export type Commit = (s: State, message?: string) => Promise<void | false>;
 type Props = { s: State; commit: Commit };
 export const days = ["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"];
 export function Form({
@@ -41,6 +41,8 @@ export function Form({
           ),
         ).find((input) => !input.validity.valid);
         if (bad) {
+          const panel = bad.closest("details");
+          if (panel) panel.open = true;
           bad.focus();
           bad.setAttribute("aria-invalid", "true");
           const tip = document.createElement("small");
@@ -122,6 +124,11 @@ export function AreaForm({
           status: v.status as Area["status"],
           hidden: !!v.hidden,
         });
+        const examCourses = s.courses.filter(
+          (c) =>
+            c.area === a.id &&
+            s.exams.some((e) => e.course === c.id && e.date >= today()),
+        );
         const affected = s.goals.filter(
           (g) =>
             g.area === a.id &&
@@ -130,29 +137,38 @@ export function AreaForm({
             done(s, g.id) < g.total,
         );
         if (
-          affected.length &&
+          (affected.length || examCourses.length) &&
           v.status !== a.status &&
           ["Pausada", "Archivada"].includes(v.status)
         ) {
           if (!v.move)
             throw Error(
               "Hay " +
-                affected.length +
-                " partes con fecha pendientes. Termínalas antes de cambiar el estado o elige un área de destino.",
+                (affected.length + examCourses.length) +
+                " elementos con fecha pendientes. Termínalas antes de cambiar el estado o elige un área de destino.",
             );
           if (
             !(await ask(
               "Se moverán " +
-                affected.length +
-                " partes pendientes antes de cambiar el estado. ¿Continuar?",
+                (affected.length + examCourses.length) +
+                " elementos pendientes y sus asignaturas completas con todo su material. ¿Continuar?",
             ))
           )
             return;
+          const moving = new Set([
+            ...affected.map((g) => g.courseId).filter(Boolean),
+            ...examCourses.map((c) => c.id),
+          ]);
           return commit({
             ...s,
             areas,
+            courses: s.courses.map((c) =>
+              moving.has(c.id) ? { ...c, area: v.move } : c,
+            ),
             goals: s.goals.map((g) =>
-              affected.includes(g) ? { ...g, area: v.move } : g,
+              affected.includes(g) || (g.courseId && moving.has(g.courseId))
+                ? { ...g, area: v.move }
+                : g,
             ),
           });
         }
@@ -251,8 +267,68 @@ export function Destination({ s, area }: { s: State; area: string }) {
     </label>
   );
 }
+export function CourseDestination({
+  s,
+  area,
+  courseId,
+  locked = false,
+}: {
+  s: State;
+  area: string;
+  courseId?: string;
+  locked?: boolean;
+}) {
+  const [choice, select] = useState(area);
+  const options = s.courses.filter((c) => c.area === choice);
+  return (
+    <>
+      <label>
+        Área
+        <select
+          name="area"
+          value={choice}
+          onChange={(e) => select(e.target.value)}
+          disabled={locked}
+          required
+        >
+          {s.areas
+            .filter((a) => a.status !== "Papelera")
+            .map((a) => (
+              <option key={a.id} value={a.id}>
+                {a.name}
+              </option>
+            ))}
+        </select>
+      </label>
+      {locked && <input type="hidden" name="area" value={choice} />}
+      {options.length > 0 && (
+        <label>
+          Asignatura
+          <select
+            name="courseId"
+            key={choice}
+            disabled={locked}
+            defaultValue={courseId ?? ""}
+          >
+            <option value="">Sin asignatura</option>
+            {options.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      {locked && <input type="hidden" name="courseId" value={courseId} />}
+    </>
+  );
+}
 export function GoalForm({ s, g, commit }: { g: Goal } & Props) {
   const previous = s.goals.find((x) => x.id === g.id);
+  const simple =
+    (!previous && !g.name) ||
+    (g.unit === "minutos" && g.rate === 60 && g.factor === 1);
+  const [fixed, setFixed] = useState(g.fixed);
   return (
     <Form
       submit={(v) => {
@@ -261,11 +337,15 @@ export function GoalForm({ s, g, commit }: { g: Goal } & Props) {
           ...v,
           total: +v.total,
           rate: +v.rate,
-          hour: parseTime(v.hour),
+          courseId: v.courseId || undefined,
+          hour: v.hour ? parseTime(v.hour) : g.hour,
           priority: +v.priority,
           provisional: !!v.provisional,
           cancel: !!v.cancel,
         };
+        if (g.examId) updated.due = g.due;
+        if (v.fixed && !v.hour)
+          throw Error("Indica a qué hora empieza la sesión.");
         if (done(s, g.id) && g.unit !== v.unit)
           throw Error("Con progreso registrado conserva la unidad original.");
         const next = {
@@ -296,77 +376,119 @@ export function GoalForm({ s, g, commit }: { g: Goal } & Props) {
       }}
     >
       <Field name="name" label="Título" required value={g.name} />
-      <Destination s={s} area={g.area} />
-      <Field
-        name="group"
-        label="Proyecto / asignatura / tema"
-        value={g.group}
+      <CourseDestination
+        s={s}
+        area={g.area}
+        courseId={g.courseId}
+        locked={!!g.examId}
       />
-      <Field name="unit" label="Unidad" required value={g.unit} />
-      <Field
-        name="total"
-        type="number"
-        min={1}
-        label="Cantidad total"
-        value={g.total}
-      />
-      <Field
-        name="rate"
-        type="number"
-        min={0.01}
-        label="Unidades por hora"
-        value={g.rate}
-      />
-      <Field name="start" type="date" label="Desde" value={g.start} />
-      <Field name="due" type="date" label="Fecha límite" value={g.due} />
+      {simple ? (
+        <>
+          <Field
+            name="total"
+            type="number"
+            min={1}
+            label="Duración en minutos"
+            value={previous || g.name ? g.total : ""}
+          />
+          <input type="hidden" name="unit" value="minutos" />
+          <input type="hidden" name="rate" value={60} />
+        </>
+      ) : (
+        <>
+          <Field
+            name="total"
+            type="number"
+            min={1}
+            label="Cantidad"
+            value={g.total}
+          />
+          <Field name="unit" label="Unidad" required value={g.unit} />
+          <Field
+            name="rate"
+            type="number"
+            min={0.01}
+            label="Unidades por hora"
+            value={g.rate}
+          />
+        </>
+      )}
+      {!g.examId && (
+        <Field
+          name="due"
+          type="date"
+          label="Fecha límite (opcional)"
+          value={g.due}
+        />
+      )}
+      {g.examId && <small>Fecha del examen · {g.due}</small>}
       <label>
+        Día fijo (opcional)
         <input
-          type="checkbox"
-          name="provisional"
-          defaultChecked={g.provisional}
-        />{" "}
-        Plazo provisional
+          type="date"
+          name="fixed"
+          value={fixed}
+          onChange={(e) => setFixed(e.target.value)}
+        />
       </label>
-      <label>
-        Prioridad
-        <select name="priority" defaultValue={g.priority}>
-          <option value={1}>Baja</option>
-          <option value={2}>Normal</option>
-          <option value={3}>Importante</option>
-          <option value={4}>Urgente</option>
-        </select>
-      </label>
-      <Field
-        name="fixed"
-        label="Día fijo (opcional)"
-        type="date"
-        value={g.fixed}
-      />
-      <Field
-        name="hour"
-        label="Hora si es fijo"
-        type="time"
-        value={clock(g.hour)}
-      />
-      <label>
-        Requiere terminar
-        <select name="dep" defaultValue={g.dep}>
-          <option value="">Nada</option>
-          {s.goals
-            .filter((x) => x.id !== g.id)
-            .map((x) => (
-              <option key={x.id} value={x.id}>
-                {x.name}
-              </option>
-            ))}
-        </select>
-      </label>
-      <Field name="url" type="url" label="Enlace al recurso" value={g.url} />
-      <Field name="notes" label="Notas" value={g.notes} />
-      <label>
-        <input name="cancel" type="checkbox" defaultChecked={g.cancel} />{" "}
-        Cancelado
-      </label>
+      {fixed && (
+        <Field
+          name="hour"
+          label="Hora de inicio"
+          type="time"
+          value={g.fixed && previous ? clock(g.hour) : ""}
+        />
+      )}
+      <details className="wide">
+        <summary>Más opciones</summary>
+        <div className="fields">
+          <Field name="group" label="Bloque o tema" value={g.group} />
+          <Field name="start" type="date" label="Desde" value={g.start} />
+
+          <label>
+            <input
+              type="checkbox"
+              name="provisional"
+              defaultChecked={g.provisional}
+            />{" "}
+            Plazo provisional
+          </label>
+          <label>
+            Prioridad
+            <select name="priority" defaultValue={g.priority}>
+              <option value={1}>Baja</option>
+              <option value={2}>Normal</option>
+              <option value={3}>Importante</option>
+              <option value={4}>Urgente</option>
+            </select>
+          </label>
+
+          <label>
+            Requiere terminar
+            <select name="dep" defaultValue={g.dep}>
+              <option value="">Nada</option>
+              {s.goals
+                .filter((x) => x.id !== g.id)
+                .map((x) => (
+                  <option key={x.id} value={x.id}>
+                    {x.name}
+                  </option>
+                ))}
+            </select>
+          </label>
+          <Field
+            name="url"
+            type="url"
+            label="Enlace al recurso"
+            value={g.url}
+          />
+          <Field name="notes" label="Notas" value={g.notes} />
+          <label>
+            <input name="cancel" type="checkbox" defaultChecked={g.cancel} />{" "}
+            Cancelado
+          </label>
+        </div>
+      </details>
       {g.file && (
         <button
           type="button"
@@ -425,7 +547,12 @@ export async function eraseBatch(s: State, commit: Commit) {
       slots: s.slots.filter((x) => !s.batch.includes(x.g)),
     });
 }
-export function ImportForm({ s, area, commit }: { area: string } & Props) {
+export function ImportForm({
+  s,
+  area,
+  commit,
+  courseId,
+}: { area: string; courseId?: string } & Props) {
   const [text, set] = useState(""),
     [file, attach] = useState<File>(),
     [busy, wait] = useState(false);
@@ -433,9 +560,14 @@ export function ImportForm({ s, area, commit }: { area: string } & Props) {
     <Form
       label="Revisar altas"
       submit={async (v) => {
-        const rows = csv(text, v.area);
+        const rows = csv(text, v.area).map((g) => ({
+          ...g,
+          courseId: v.courseId || undefined,
+        }));
         const seen = new Set(
-          s.goals.flatMap((g) => [fingerprint(g), g.external || ""]),
+          s.goals
+            .filter((g) => g.courseId === (v.courseId || undefined))
+            .flatMap((g) => [fingerprint(g), g.external || ""]),
         );
         const fresh = rows.filter((g) => {
           const f = fingerprint(g);
@@ -479,7 +611,7 @@ export function ImportForm({ s, area, commit }: { area: string } & Props) {
         );
       }}
     >
-      <Destination s={s} area={area} />
+      <CourseDestination s={s} area={area} courseId={courseId} />
       <label>
         Archivo local
         <input

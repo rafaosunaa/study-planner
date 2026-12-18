@@ -1,3 +1,4 @@
+import { CourseDestination } from "./forms.tsx";
 import { useState } from "react";
 import {
   blank,
@@ -239,23 +240,24 @@ export function Wizard({
   commit,
   area,
   edit,
-}: { area: string; edit?: Goal } & Props) {
+  courseId,
+}: { area: string; edit?: Goal; courseId?: string } & Props) {
   const [step, jump] = useState(1),
     [bundle] = useState(edit?.bundle ?? edit?.id ?? id());
   const old = s.goals.filter(
     (g) => (g.bundle || g.id) === bundle && g.phase !== "Recuerdo",
   );
   const [base, set] = useState<Goal>(
-    edit ?? { ...blank(area), kind: "Examen", margin: 3, rate: 10 },
+    edit ?? { ...blank(area), courseId, kind: "Examen", margin: 3, rate: 0 },
   );
   const [parts, change] = useState(() =>
     old.length
       ? old.filter((g) => g.phase === "Estudio")
-      : [{ ...blank(area), rate: 10 }],
+      : [{ ...blank(area), rate: 0, total: 0, unit: "" }],
   );
   const [unknown, guess] = useState(edit?.unknown ?? 0),
-    [review, percent] = useState(edit?.rehearsal ?? 50),
-    [mock, hours] = useState(edit?.mock ?? 3);
+    [review, percent] = useState(edit?.rehearsal ?? 0),
+    [mock, hours] = useState(edit?.mock ?? 0);
   const [next, preview] = useState<State>(),
     [error, fail] = useState("");
   const activity = base.kind === "Actividad";
@@ -271,6 +273,7 @@ export function Wizard({
       subject: base.subject || base.name,
       bundle,
       area: base.area,
+      courseId: base.courseId,
       due: base.due,
       start: base.start,
       priority: base.priority,
@@ -308,6 +311,7 @@ export function Wizard({
             set({
               ...base,
               area: v.area,
+              courseId: v.courseId || undefined,
               subject: v.subject,
               due: v.due,
               start: v.start,
@@ -336,9 +340,9 @@ export function Wizard({
                 change([
                   {
                     ...blank(area),
-                    unit: kind === "Actividad" ? "minutos" : "páginas",
-                    total: kind === "Actividad" ? 60 : 1,
-                    rate: kind === "Actividad" ? 60 : 10,
+                    unit: kind === "Actividad" ? "minutos" : "",
+                    total: 0,
+                    rate: kind === "Actividad" ? 60 : 0,
                   },
                 ]);
               }}
@@ -348,7 +352,7 @@ export function Wizard({
               ))}
             </select>
           </label>
-          <Destination s={s} area={base.area} />
+          <CourseDestination s={s} area={base.area} courseId={base.courseId} />
           <Field
             name="subject"
             label="Nombre"
@@ -403,6 +407,11 @@ export function Wizard({
       {step === 2 && (
         <>
           <h3>{base.subject}</h3>
+          <datalist id="units">
+            {["páginas", "ejercicios", "preguntas", "minutos"].map((u) => (
+              <option key={u} value={u} />
+            ))}
+          </datalist>
           {parts.map((p, i) => (
             <section key={p.id} className="fields">
               <label>
@@ -420,7 +429,7 @@ export function Wizard({
                   type="number"
                   min=".01"
                   step="any"
-                  value={activity ? p.total / 60 : p.total}
+                  value={p.total ? (activity ? p.total / 60 : p.total) : ""}
                   onChange={(e) =>
                     patch(i, {
                       total: activity
@@ -429,7 +438,7 @@ export function Wizard({
                     })
                   }
                 />
-                {p.total < 1 && (
+                {p.total < 0 && (
                   <small className="error">Indica una cantidad positiva</small>
                 )}
               </label>
@@ -438,6 +447,9 @@ export function Wizard({
                   <label>
                     Unidad
                     <input
+                      name="unit"
+                      placeholder="Páginas, ejercicios…"
+                      list="units"
                       value={p.unit}
                       disabled={!!done(s, p.id)}
                       onChange={(e) => patch(i, { unit: e.target.value })}
@@ -448,7 +460,8 @@ export function Wizard({
                     <input
                       type="number"
                       min=".01"
-                      value={p.rate}
+                      name="rate"
+                      value={p.rate || ""}
                       onChange={(e) => patch(i, { rate: +e.target.value })}
                     />
                   </label>
@@ -490,7 +503,7 @@ export function Wizard({
                   ...blank(area),
                   unit: parts[0].unit,
                   rate: parts[0].rate,
-                  total: activity ? 60 : 1,
+                  total: 0,
                 },
               ]);
               guess(Math.max(0, unknown - 1));
@@ -498,40 +511,43 @@ export function Wizard({
           >
             + Añadir parte
           </button>
-          <div className="fields">
-            <label>
-              Partes por conocer
-              <input
-                type="number"
-                min="0"
-                value={unknown}
-                onChange={(e) => guess(+e.target.value)}
-              />
-            </label>
-            {base.kind === "Examen" && (
-              <>
-                <label>
-                  Repaso adicional (%)
-                  <input
-                    type="number"
-                    min="0"
-                    value={review}
-                    onChange={(e) => percent(+e.target.value)}
-                  />
-                </label>
-                <label>
-                  Simulacros (horas)
-                  <input
-                    type="number"
-                    min="0"
-                    value={mock}
-                    step=".5"
-                    onChange={(e) => hours(+e.target.value)}
-                  />
-                </label>
-              </>
-            )}
-          </div>
+          <details>
+            <summary>Estimaciones y repasos</summary>
+            <div className="fields">
+              <label>
+                Partes por conocer
+                <input
+                  type="number"
+                  min="0"
+                  value={unknown}
+                  onChange={(e) => guess(+e.target.value)}
+                />
+              </label>
+              {base.kind === "Examen" && (
+                <>
+                  <label>
+                    Repaso adicional (%)
+                    <input
+                      type="number"
+                      min="0"
+                      value={review}
+                      onChange={(e) => percent(+e.target.value)}
+                    />
+                  </label>
+                  <label>
+                    Simulacros (horas)
+                    <input
+                      type="number"
+                      min="0"
+                      value={mock}
+                      step=".5"
+                      onChange={(e) => hours(+e.target.value)}
+                    />
+                  </label>
+                </>
+              )}
+            </div>
+          </details>
           {error && <p className="error">{error}</p>}
           <button
             className="primary"
@@ -543,7 +559,7 @@ export function Wizard({
                   unknown < 0 ||
                   review < 0 ||
                   mock < 0 ||
-                  parts.some((p) => !p.total || !p.rate)
+                  parts.some((p) => !p.total || !p.rate || !p.unit.trim())
                 )
                   throw Error("Revisa cantidades, ritmo y horas.");
                 build();

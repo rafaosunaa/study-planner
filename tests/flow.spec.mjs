@@ -29,6 +29,8 @@ test("agenda, persistencia, copia y móvil", async ({ page: p, context }) => {
   await fill("subject", "Biología celular");
   await button("Continuar");
   await fill("total", "120");
+  await fill("unit", "páginas");
+  await fill("rate", "10");
   await button("Revisar plan");
   await button("Guardar sin redistribuir");
   await button("Hoy");

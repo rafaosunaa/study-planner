@@ -6,6 +6,14 @@ Agenda personal en español para convertir páginas, preguntas o ejercicios en s
 
 ![Agenda de ejemplo en escritorio](docs/desktop.png)
 
+## Asignaturas y exámenes
+
+1. Abre un área desde el menú lateral o desde **Mis objetivos**. Pulsa **Nueva asignatura** y escribe su nombre. Cada área mantiene su propia lista.
+2. En **Añadir material**, selecciona varios archivos de hasta 20 MB cada uno, guarda una dirección web o pega texto. Clasifícalos por tipo. Guardar material no crea tareas. Los archivos idénticos dentro de la misma asignatura se reutilizan.
+3. Pulsa **Añadir examen**. Solo necesita nombre y fecha. Puedes asociar el mismo recurso a varios exámenes y modificar la selección después. La fecha aparece en el calendario y la exportación ICS. La hora es informativa y no reserva un bloque de duración desconocida.
+4. Si necesitas sesiones, usa **Preparar examen**, elige el material, estima minutos y revisa cómo encaja en el horario. También puedes crear objetivos medidos en páginas o ejercicios desde **Nuevo objetivo** y elegir una asignatura. **Importar** sigue disponible para convertir listas o documentos en tareas.
+5. Exporta una copia JSON desde Configuración para conservar los materiales con la agenda. Los archivos están en el navegador y sujetos a su cuota. La web pública no aloja estos datos.
+
 ## Primera jornada
 
 1. En **Hoy → Mi horario**, añade tantos tramos como necesites. Horas iguales indican descanso. Una excepción reemplaza el día entero. Por defecto no hay horas reservadas.
