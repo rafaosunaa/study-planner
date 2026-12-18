@@ -1,14 +1,14 @@
 import { test, expect } from "@playwright/test";
+test.setTimeout(150000);
 test("agenda, persistencia, copia y móvil", async ({ page: p, context }) => {
   const errors = [];
-  p.on("requestfailed", (r) => console.log(r.url(), r.failure()));
   p.on("pageerror", (err) => errors.push(err.message));
-  p.on("dialog", (d) => d.accept());
   const button = (name) =>
     p
       .getByRole("button", { name, exact: true })
+      .filter({ visible: true })
       .first()
-      .click({ timeout: 5000 });
+      .click({ timeout: 8000 });
   const fill = (name, v) =>
     p
       .locator('dialog [name="' + name + '"]')
@@ -23,32 +23,39 @@ test("agenda, persistencia, copia y móvil", async ({ page: p, context }) => {
   await fill("name", "Ciencias");
   await save();
   await button("Ciencias");
-  await button("Añadir objetivo");
-  await fill("name", "Biología celular");
+  await button("Nuevo");
+  await button("Nuevo objetivo");
+  await p.locator("[name=kind]").selectOption("Otro");
+  await fill("subject", "Biología celular");
+  await button("Continuar");
   await fill("total", "120");
-  await save();
-  await button("Disponibilidad");
+  await button("Revisar plan");
+  await button("Guardar sin redistribuir");
+  await button("Hoy");
+  await button("Mi horario");
   for (const d of ["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"]) {
-    await fill(d + "a", "09:00");
-    await fill(d + "b", "16:00");
+    await p.getByLabel(d + " inicio 1").fill("09:00");
+    await p.getByLabel(d + " fin 1").fill("17:00");
   }
   await save();
-  await button("Reorganizar");
+  await button("Actualizar plan");
   await fill("n", "2");
-  await button("Calcular propuesta");
   await button("Aplicar plan");
-  await expect(p.getByText("60 páginas").first()).toBeVisible();
-  await button("Biología celular");
+  await expect(p.getByText(/páginas 1–60/).first()).toBeVisible();
+  await button("Empezar");
+  await button("Arranque de 10 min");
+  await button("Pausar");
+  await button("Continuar");
+  await button("Terminar");
   await fill("q", "30");
   await fill("m", "150");
   await button("Registrar progreso");
   await expect(p.locator("dialog")).toHaveCount(0);
   await p.reload();
-  await button("Biblioteca");
+  await button("Mis objetivos");
   await expect(p.getByText(/30 \/ 120/)).toBeVisible();
-  await button("Reorganizar");
+  await button("Actualizar plan");
   await fill("n", "2");
-  await button("Calcular propuesta");
   await expect(p.locator("dialog").getByText(/45 uds/)).toHaveCount(2);
   await button("Cerrar");
   await button("Configuración");
@@ -57,19 +64,22 @@ test("agenda, persistencia, copia y móvil", async ({ page: p, context }) => {
   const backup = await (await file).path();
   await button("Añadir demo ficticia");
   await button("Hoy");
-  await expect(p.getByText("Test de biología")).toBeVisible();
-  await button("Ocultar mensaje");
+  await expect(p.getByText("Test de biología").first()).toBeVisible();
+  await p.evaluate(() => window.scrollTo(0, 0));
   await p.screenshot({ path: "test-results/desktop.png" });
   await p.setViewportSize({ width: 390, height: 844 });
-  await p.screenshot({ path: "test-results/mobile.png", fullPage: true });
+  await p.screenshot({ path: "test-results/mobile.png", fullPage: false });
   expect(
     await p.evaluate(() => document.documentElement.scrollWidth),
   ).toBeLessThanOrEqual(390);
-  await p.setViewportSize({ width: 1280, height: 800 });
-  await button("Configuración");
+  await button("Calendario");
+  await p.getByLabel("Vista", { exact: true }).selectOption("31");
+  expect(await p.locator(".month button").count()).toBeGreaterThan(27);
+  await button("Ajustes");
   await p.locator("input[type=file]").setInputFiles(backup);
+  await button("Confirmar");
   await expect(p.getByText("Demo · Ciencias")).toHaveCount(0);
-  await button("Modo oscuro");
+  await p.getByLabel("Tema", { exact: true }).selectOption("Oscuro");
   await expect(p.locator(".dark")).toBeVisible();
   await p.evaluate(() => navigator.serviceWorker.ready.then(() => true));
   await context.setOffline(true);
@@ -79,20 +89,25 @@ test("agenda, persistencia, copia y móvil", async ({ page: p, context }) => {
 });
 test("importación duplicada y cancelación", async ({ page: p }) => {
   await p.goto("./");
-  const alerts = [];
-  p.on("dialog", (d) => {
-    alerts.push(d.message());
-    d.accept();
-  });
+  const button = (name) =>
+    p
+      .getByRole("button", { name, exact: true })
+      .filter({ visible: true })
+      .first()
+      .click();
+  await button("Mis objetivos");
   for (let i = 0; i < 2; i++) {
-    await p.getByText("Importar", { exact: true }).click();
+    await button("Importar");
     await p.locator("textarea").fill("Historia,12,páginas,12");
-    await p.getByText("Revisar altas").click();
-    if (i === 0) await expect(p.locator("dialog")).toHaveCount(0);
+    await button("Revisar altas");
+    if (i === 0) {
+      await button("Confirmar");
+      await expect(p.locator("dialog")).toHaveCount(0);
+    }
   }
-  await expect.poll(() => alerts.length).toBe(2);
-  expect(alerts[1]).toContain("1 duplicados");
+  await expect(p.getByText(/1 duplicados/)).toBeVisible();
   await p.keyboard.press("Escape");
-  await p.getByText("Biblioteca", { exact: true }).click();
-  await expect(p.getByText("Historia", { exact: true })).toHaveCount(1);
+  await expect(
+    p.locator("article").getByText("Historia", { exact: true }),
+  ).toHaveCount(1);
 });

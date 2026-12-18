@@ -77,3 +77,75 @@ test("bloqueos superpuestos", () => {
   assert.equal(p.warnings.length, 1);
   assert.equal(p.proposed[0].m, 210);
 });
+
+import { workload, academyRows, remember } from "../src/study.ts";
+import { minutes } from "../src/model.ts";
+import { capacity } from "../src/planner.ts";
+test("el horizonte visual no concentra el mes en 7 días", () => {
+  const s = setup(300);
+  s.goals[0].due = add(date, 29);
+  const p = simulate(s, date, 7);
+  assert.equal(p.slots.length, 30);
+  assert.equal(p.slots[0].q, 10);
+});
+test("franjas múltiples, descanso y sustitución completa", () => {
+  const s = setup(300, 120);
+  s.extra = s.extra.map(() => [
+    [780, 840],
+    [810, 900],
+  ]);
+  assert.equal(capacity(s, date), 240);
+  const p = simulate(s, date, 1);
+  assert.deepEqual(
+    p.slots.map((x) => x.h),
+    [540, 780],
+  );
+  s.exceptions[date] = [0, 0];
+  assert.equal(capacity(s, date), 0);
+  s.special[date] = [[900, 930]];
+  assert.equal(capacity(s, date), 30);
+});
+test("examen con dificultad, margen y estimación", () => {
+  const s = setup();
+  const parts = [40, 50, 30].map((total, i) => ({
+    ...blank(s.areas[0].id),
+    name: "Tema " + i,
+    kind: "Examen",
+    factor: [1, 1.3, 1.7][i],
+    margin: 3,
+    due: add(date, 20),
+    total,
+    rate: 10,
+  }));
+  s.goals = workload(parts, 0, 50, 3);
+  assert.equal(
+    sum(s.goals, (g) => minutes(g, g.total)),
+    1584,
+  );
+  assert.equal(workload(parts, 2, 50, 3)[3].total, 624);
+  const p = simulate(s, date, 7);
+  assert.equal(p.missing.length, 0);
+  assert.ok(
+    p.slots
+      .filter((x) => parts.some((g) => g.id === x.g))
+      .every((x) => x.date <= add(date, 17)),
+  );
+});
+test("academia, cambio de fecha, repaso y compatibilidad", () => {
+  const s = setup(),
+    area = s.areas[0].id;
+  const rows = academyRows(
+    "Tema 1; 40 páginas; 21/12\nSimulacro; ; 08/01",
+    area,
+    2027,
+    s,
+  );
+  assert.equal(rows[1].g.due, "2028-01-08");
+  s.goals = rows.map((r) => r.g);
+  const moved = academyRows("Tema 1; 40 páginas; 22/12", area, 2027, s);
+  assert.equal(moved[0].g.id, s.goals[0].id);
+  assert.equal(remember(s, s.goals[0], "Mal", date).goals.length, 6);
+  delete s.extra;
+  delete s.goals[0].factor;
+  assert.equal(validate(s).extra.length, 7);
+});

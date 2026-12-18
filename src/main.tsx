@@ -1,12 +1,14 @@
+import { Wizard, Academy, Availability } from "./editor.tsx";
+import { color, distance, rangeLabel, backlog, risk } from "./study.ts";
+import { Focus } from "./focus.tsx";
+import { warn } from "./messages.ts";
 import { useState, useEffect, useRef, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import {
   Layers,
-  Menu,
   House,
   CalendarDays,
   BookOpen,
-  ChartColumn,
   Settings,
   Plus,
   ChevronLeft,
@@ -36,12 +38,11 @@ import {
   type Goal,
   type Slot,
 } from "./model.ts";
-import { read, save } from "./storage.ts";
-import { hours, active } from "./planner.ts";
+import { read, save, previous } from "./storage.ts";
+import { capacity, active, learned } from "./planner.ts";
 import {
   AreaForm,
   GoalForm,
-  Availability,
   ImportForm,
   Backup,
   eraseBatch,
@@ -88,14 +89,8 @@ const duration = (m: number) =>
   m < 60
     ? m + " min"
     : Math.floor(m / 60) + " h " + (m % 60 ? (m % 60) + " min" : "");
-const nav = [
-  "Hoy",
-  "Calendario",
-  "Biblioteca",
-  "Estadísticas",
-  "Configuración",
-];
-const icons = [House, CalendarDays, BookOpen, ChartColumn, Settings];
+const nav = ["Hoy", "Calendario", "Mis objetivos", "", "Configuración"];
+const icons = [House, CalendarDays, BookOpen, Settings, Settings];
 function App({ data }: { data: State }) {
   const [s, set] = useState(data),
     [view, go] = useState(0),
@@ -106,6 +101,31 @@ function App({ data }: { data: State }) {
     [menu, toggle] = useState(false),
     [modal, show] = useState<{ title: string; content: ReactNode }>(),
     [note, notify] = useState("");
+  const [prior, revert] = useState<State>(),
+    [system, theme] = useState(
+      matchMedia("(prefers-color-scheme: dark)").matches,
+    ),
+    [update, offer] = useState<ServiceWorker>();
+  useEffect(() => {
+    const media = matchMedia("(prefers-color-scheme: dark)");
+    media.onchange = () => theme(media.matches);
+    if (import.meta.env.PROD && "serviceWorker" in navigator)
+      navigator.serviceWorker.register("./sw.js").then((reg) => {
+        if (reg.waiting) offer(reg.waiting);
+        reg.onupdatefound = () => {
+          const worker = reg.installing;
+          if (worker)
+            worker.onstatechange = () => {
+              if (
+                worker.state === "installed" &&
+                navigator.serviceWorker.controller
+              )
+                offer(worker);
+            };
+        };
+        window.addEventListener("focus", () => void reg.update());
+      });
+  }, []);
   const busy = useRef(false);
   const open = (title: string, content: ReactNode) => show({ title, content });
   const commit: Commit = async (next, message = "Cambios guardados") => {
@@ -113,13 +133,14 @@ function App({ data }: { data: State }) {
     busy.current = true;
     try {
       const updated = await save(next, s.rev);
+      revert(s);
       set(updated);
       show(undefined);
       notify(message);
       if (!updated.areas.some((a) => a.id === area && a.status !== "Papelera"))
         filter("");
     } catch (err) {
-      alert(
+      warn(
         err instanceof DOMException
           ? "No se pudo guardar. Comprueba el espacio disponible."
           : String(err),
@@ -134,10 +155,15 @@ function App({ data }: { data: State }) {
   const visible = s.areas.filter((a) => a.status !== "Papelera");
   const selected = area || visible[0]?.id || "";
   const navigate = (i: number, key = "") => {
+    notify("");
+    toggle(false);
     go(i);
     filter(key);
     query("");
-    if (i === 0) pick(today());
+    if (i === 0) {
+      pick(today());
+      window.scrollTo(0, 0);
+    }
     if (window.innerWidth <= 800) toggle(false);
   };
   const editArea = (a?: State["areas"][number]) =>
@@ -149,16 +175,16 @@ function App({ data }: { data: State }) {
           <GoalForm {...props} g={g ?? { ...blank(selected), start: date }} />,
         )
       : editArea();
-  const availability = () =>
-    open("Disponibilidad", <Availability {...props} />);
-  const plan = () => open("Reorganizar", <Proposal {...props} area={area} />);
+  const availability = () => open("Mi horario", <Availability {...props} />);
+  const plan = () =>
+    open("Actualizar plan", <Proposal {...props} area={area} />);
   const progress = (x: Slot) =>
     open("Registrar sesión", <Progress {...props} x={x} />);
   const goals = s.goals.filter(
     (g) =>
       (!area || g.area === area) &&
       aBy(g.area).status !== "Papelera" &&
-      [g.name, g.group, g.notes, g.unit]
+      [g.subject, g.name, g.group, g.notes, g.unit]
         .join(" ")
         .toLowerCase()
         .includes(search.toLowerCase()),
@@ -179,26 +205,6 @@ function App({ data }: { data: State }) {
           ).filter((d) => d.slice(0, 7) === date.slice(0, 7));
   const daily = slots.filter((x) => x.date === date);
   const actual = log.filter((x) => x.date === date);
-  const [a, b] = hours(s, date);
-  const cap = Math.max(0, b - a - s.reserve);
-  const overlap = daily.some((x, i) =>
-    daily.slice(0, i).some((y) => y.h + y.m > x.h),
-  );
-  const planned = sum(daily, (x) => x.m),
-    spent = sum(actual, (x) => x.m);
-  const credit = sum(actual, (x) => minutes(gBy(x.g), x.q));
-  const pct = credit ? Math.round((100 * credit) / (credit + planned)) : 0;
-  const overdue = slots.filter(
-    (x) =>
-      x.date < today() &&
-      !s.log.some((l) => l.id === x.id) &&
-      done(s, x.g) +
-        sum(
-          slots.filter((y) => y.g === x.g && y.date >= today()),
-          (y) => y.q,
-        ) <
-        gBy(x.g).total,
-  );
   const deadlines = goals
     .filter((g) => g.due && active(s, g) && done(s, g.id) < g.total)
     .sort((a, b) => a.due.localeCompare(b.due));
@@ -232,7 +238,7 @@ function App({ data }: { data: State }) {
               ? progress(x)
               : commit(
                   record(s, x, x.q, 0, today()),
-                  "Completado. Puedes registrar el tiempo pulsando la sesión realizada.",
+                  "Completado sin registrar minutos. Puedes corregirlo en Hecho.",
                 )
           }
         >
@@ -240,12 +246,11 @@ function App({ data }: { data: State }) {
         </button>
         <div className="grow">
           <button className="text" onClick={() => progress(x)}>
+            {g.subject && g.subject !== g.name ? g.subject + " · " : ""}
             {g.name}
           </button>
           <div className="meta">
-            <span>
-              {x.q} {g.unit}
-            </span>
+            <span>{complete ? x.q + " " + g.unit : rangeLabel(s, x)}</span>
             <span>
               <Clock3 /> {complete ? "" : clock(x.h) + " · "}
               {duration(x.m)}
@@ -257,17 +262,16 @@ function App({ data }: { data: State }) {
             {[
               g.group,
               g.due && "Hasta " + g.due + (g.provisional ? " (prov.)" : ""),
-              "Prioridad " + g.priority,
             ]
               .filter(Boolean)
               .join(" · ")}
           </small>
         </div>
-        <span className="tag" style={{ borderColor: a.color }}>
+        <span className="tag" style={{ borderColor: color(g) }}>
           {a.name}
         </span>
-        <button aria-label="Editar objetivo" onClick={() => edit(g)}>
-          <Pencil />
+        <button aria-label="Editar sesión" onClick={() => edit(g)}>
+          <Pencil /> Editar
         </button>
       </article>
     );
@@ -275,7 +279,7 @@ function App({ data }: { data: State }) {
   function library(g: Goal) {
     const q = done(s, g.id);
     return (
-      <article key={g.id}>
+      <article key={g.id} className="part">
         <div className="grow">
           <button className="text" onClick={() => edit(g)}>
             {g.name}
@@ -287,10 +291,22 @@ function App({ data }: { data: State }) {
           </p>
           <progress max={g.total} value={q} />
           <small>
-            {g.notes} {g.due}
+            {g.notes} {g.due}{" "}
+            {g.auto && " · " + learned(s, g).toFixed(1) + " " + g.unit + "/h"}{" "}
+            {g.academy &&
+              (q === g.total
+                ? g.due > today()
+                  ? "Por delante"
+                  : "Al día"
+                : g.due < today()
+                  ? "Por detrás"
+                  : "Al día")}
           </small>{" "}
           {link(g)}
         </div>
+        <button onClick={() => edit(g)}>
+          <Pencil /> Editar
+        </button>
         <button
           aria-label="Registrar trabajo"
           onClick={() =>
@@ -305,31 +321,131 @@ function App({ data }: { data: State }) {
             })
           }
         >
-          <CalendarCheck />
+          <CalendarCheck /> Registrar
         </button>
         <button
           aria-label="Duplicar"
-          onClick={() => edit({ ...g, id: id(), name: g.name + " (copia)" })}
+          onClick={() =>
+            edit({
+              ...g,
+              bundle: undefined,
+              subject: "",
+              id: id(),
+              name: g.name + " (copia)",
+            })
+          }
         >
-          <Copy />
+          <Copy /> Duplicar
         </button>
       </article>
     );
   }
-  const navButton = (name: string, i: number) => {
-    const Icon = icons[i];
-    return (
-      <button
-        key={i}
-        className={view === i && !area ? "active" : ""}
-        onClick={() => navigate(i)}
-      >
-        <Icon />
-        {name}
-      </button>
+  const dark =
+    s.theme === "Sistema" ? system : s.theme ? s.theme === "Oscuro" : s.dark;
+  const create = (g?: Goal) =>
+    selected
+      ? open(
+          g ? "Editar objetivo" : "Nuevo objetivo",
+          <Wizard {...props} area={selected} edit={g} />,
+        )
+      : editArea();
+  const importer = () =>
+    open("Importar contenido", <ImportForm {...props} area={selected} />);
+  const academy = () =>
+    open("Calendario de academia", <Academy {...props} area={selected} />);
+  const plus = () =>
+    open(
+      "Nuevo",
+      <>
+        <button onClick={() => create()}>Nuevo objetivo</button>
+        <button onClick={() => edit()}>Sesión fija o contenido simple</button>
+        <button onClick={importer}>Importar</button>
+        <button onClick={academy}>Calendario de academia</button>
+        <button onClick={() => editArea()}>Nueva área</button>
+      </>,
     );
-  };
-  const unplanned = goals.filter(
+  const focus = (x: Slot) =>
+    open(
+      "Concentración",
+      <Focus
+        s={s}
+        x={x}
+        finish={(m) =>
+          open("Registrar sesión", <Progress {...props} x={x} measured={m} />)
+        }
+      />,
+    );
+  const groups = Array.from(new Set(goals.map((g) => g.bundle || g.id)))
+    .map((k) => goals.filter((g) => (g.bundle || g.id) === k))
+    .sort((a, b) => (a[0].due || "9999").localeCompare(b[0].due || "9999"));
+  const complete = (list: Goal[]) =>
+    list.every((g) => g.cancel || done(s, g.id) >= g.total);
+  function badge(g: Goal) {
+    const label = risk(s, [g]);
+    return (
+      <span
+        className={
+          "signal " +
+          (label === "Vas bien"
+            ? "green"
+            : label === "Vas justo"
+              ? "amber"
+              : label === "No llegas"
+                ? "red"
+                : "")
+        }
+      >
+        {label}
+      </span>
+    );
+  }
+  function card(list: Goal[]) {
+    const g = list[0],
+      total = sum(
+        list.filter((x) => !x.cancel),
+        (x) => minutes(x, x.total),
+      ),
+      credit = sum(
+        list.filter((x) => !x.cancel),
+        (x) => minutes(x, done(s, x.id)),
+      );
+    return (
+      <section key={g.id}>
+        <div className="row">
+          <div>
+            <small>
+              {g.kind} ·{" "}
+              {g.due ? g.due + " · " + distance(g.due) + " días" : "Sin fecha"}
+            </small>
+            <h2>
+              <i style={{ background: color(g) }} />
+              {g.subject || g.name}
+            </h2>
+          </div>
+          {complete(list) ? "Terminado" : badge(g)}
+        </div>
+        <b>
+          {duration(credit)} de {duration(total)}
+        </b>
+        <progress value={credit} max={total || 1} />
+        {g.bundle && g.phase === "Estudio" && (
+          <button onClick={() => create(g)}>Editar objetivo y fecha</button>
+        )}
+        {list.map(library)}
+      </section>
+    );
+  }
+  const pending = backlog(s);
+  const spent = sum(actual, (x) => x.m || minutes(gBy(x.g), x.q)),
+    planned = sum(daily, (x) => x.m);
+  const tomorrow = slots.filter((x) => x.date === add(today(), 1));
+  const weekCount = week.filter((d) =>
+    log.some((x) => x.date === d && (x.q || x.m)),
+  ).length;
+  const conflict = daily.some((x, i) =>
+    daily.slice(0, i).some((y) => y.h + y.m > x.h),
+  );
+  const unscheduled = goals.some(
     (g) =>
       active(s, g) &&
       done(s, g.id) +
@@ -339,13 +455,48 @@ function App({ data }: { data: State }) {
         ) <
         g.total,
   );
+  const first = daily[0];
+  const navButton = (name: string, i: number) => {
+    const Icon = icons[i];
+    return (
+      <button
+        key={i}
+        className={view === i ? "active" : ""}
+        onClick={() => navigate(i)}
+      >
+        <Icon />
+        {name}
+      </button>
+    );
+  };
+  const more = (quick = false, missed = false, advance = false) =>
+    open(
+      quick
+        ? "Hoy tengo menos tiempo"
+        : missed
+          ? "Sesiones sin cerrar"
+          : "Adelantar",
+      <Proposal
+        {...props}
+        area=""
+        quick={quick}
+        missed={missed}
+        advance={advance}
+      />,
+    );
+  const weak = s.log
+    .slice()
+    .reverse()
+    .find((l) => l.rating === "Mal" || l.rating === "Regular");
+  const navigation = nav.slice(0, 3).map(navButton);
   return (
-    <div className={"app " + (s.dark ? "dark " : "") + (menu ? "toggle" : "")}>
+    <div className={"app " + (dark ? "dark" : "")}>
       <aside>
         <h2>
-          <Layers /> Study Planner
+          <Layers />
+          Study Planner
         </h2>
-        {nav.slice(0, 4).map(navButton)}
+        {navigation}
         <hr />
         <div className="row">
           <b>Áreas</b>
@@ -358,8 +509,8 @@ function App({ data }: { data: State }) {
           .map((a) => (
             <button
               key={a.id}
-              className={area === a.id ? "active" : ""}
-              onClick={() => navigate(0, a.id)}
+              className={a.id === area ? "active" : ""}
+              onClick={() => navigate(2, a.id)}
             >
               <i style={{ background: a.color }} />
               {a.icon} {a.name}
@@ -370,70 +521,257 @@ function App({ data }: { data: State }) {
           <small>Solo en este navegador</small>
         </footer>
       </aside>
+      <nav>{navigation}</nav>
       <main>
         <header>
-          <button aria-label="Menú" onClick={() => toggle(!menu)}>
-            <Menu />
-          </button>
-          <label className="search">
-            <Search />
-            <input
-              placeholder="Buscar objetivos y recursos"
-              value={search}
-              onChange={(e) => {
-                query(e.target.value);
-                if (e.target.value) go(2);
-              }}
-            />
-          </label>
+          <h1>{nav[view]}</h1>
           <button
-            onClick={() =>
-              selected
-                ? open(
-                    "Importar contenido",
-                    <ImportForm {...props} area={selected} />,
-                  )
-                : editArea()
-            }
+            aria-label="Buscar"
+            onClick={() => {
+              toggle(!menu);
+              if (!menu) go(2);
+            }}
           >
-            <Upload />
-            Importar
+            <Search />
           </button>
-          <button className="primary" onClick={() => edit()}>
+          <button
+            className="gear"
+            aria-label="Ajustes"
+            onClick={() => navigate(4)}
+          >
+            <Settings />
+          </button>
+          <button className="primary" onClick={plus}>
             <Plus />
-            Añadir objetivo
+            Nuevo
           </button>
         </header>
-        {note && (
+        {menu && view === 2 && (
+          <input
+            placeholder="Buscar objetivos y recursos"
+            value={search}
+            onChange={(e) => query(e.target.value)}
+          />
+        )}
+        {update && (
+          <div className="notice row">
+            Versión nueva disponible
+            <button
+              onClick={() => {
+                navigator.serviceWorker.addEventListener(
+                  "controllerchange",
+                  () => location.reload(),
+                  { once: true },
+                );
+                update.postMessage("update");
+              }}
+            >
+              Actualizar ahora
+            </button>
+          </div>
+        )}
+        {note ? (
           <div role="status" className="notice row">
             {note}
+            {prior && (
+              <button onClick={() => commit(prior, "Cambio deshecho")}>
+                Deshacer
+              </button>
+            )}
             <button aria-label="Ocultar mensaje" onClick={() => notify("")}>
               <X />
             </button>
           </div>
-        )}
-        <div className="row title">
-          <div>
-            <h1>{area && view === 0 ? aBy(area)?.name : nav[view]}</h1>
-            <p>{fmt(date)}</p>
-          </div>
-          {view !== 4 && (
-            <div className="actions">
-              <button onClick={availability}>
-                <Clock3 />
-                Disponibilidad
-              </button>
-              <button onClick={plan}>
-                <RefreshCw />
-                Reorganizar
-              </button>
+        ) : (
+          view === 0 &&
+          (pending.length ? (
+            <div className="notice row">
+              ¿Hiciste las {pending.length} sesiones sin cerrar?
+              <button onClick={() => more(false, true)}>Revisar</button>
             </div>
-          )}
-        </div>
-        {view > 0 && view < 4 && (
+          ) : conflict || spent + planned > capacity(s, date) || unscheduled ? (
+            <div className="notice row">
+              {conflict
+                ? "Hay sesiones solapadas"
+                : unscheduled
+                  ? "Queda trabajo por distribuir"
+                  : "La carga supera tu horario"}
+              <button onClick={plan}>Resolver</button>
+            </div>
+          ) : null)
+        )}
+        {note === "Has ganado tiempo" && (
           <div className="actions">
+            <button
+              onClick={() =>
+                edit({
+                  ...blank(selected),
+                  name: "Reforzar " + (weak ? gBy(weak.g).name : "tema"),
+                  unit: "minutos",
+                  rate: 60,
+                  total: 10,
+                })
+              }
+            >
+              Reforzar
+            </button>
+            <button onClick={() => more(false, false, true)}>Adelantar</button>
+            <button onClick={() => notify("Descanso elegido")}>
+              Descansar
+            </button>
+          </div>
+        )}
+        {view === 0 && (
+          <>
+            <div className="row summary">
+              <div>
+                <strong>{fmt(date)}</strong>
+                <small>
+                  {duration(spent)} de {duration(spent + planned)}{" "}
+                  {actual.some((x) => !x.m) ? "(estimación)" : ""} · Meta
+                  semanal {weekCount} de {s.target} días
+                </small>
+              </div>
+              {deadlines[0] && (
+                <div>
+                  <small>
+                    {deadlines[0].subject || deadlines[0].name} ·{" "}
+                    {distance(deadlines[0].due)} días
+                  </small>
+                  {badge(deadlines[0])}
+                </div>
+              )}
+            </div>
+            <div className="grid">
+              <div>
+                {first ? (
+                  <section className="now">
+                    <small>AHORA TOCA</small>
+                    <h2>
+                      <i style={{ background: color(gBy(first.g)) }} />
+                      {[gBy(first.g).subject, gBy(first.g).name]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </h2>
+                    <p>
+                      {rangeLabel(s, first)} · {duration(first.m)} ·{" "}
+                      {clock(first.h)} {link(gBy(first.g))}
+                    </p>
+                    <button
+                      className="primary start"
+                      onClick={() => focus(first)}
+                    >
+                      Empezar
+                    </button>
+                    <div className="actions">
+                      <button onClick={() => progress(first)}>Registrar</button>
+                      <button
+                        onClick={() =>
+                          commit(
+                            record(s, first, first.q, 0, today()),
+                            "Completado. Puedes indicar el tiempo en Hecho.",
+                          )
+                        }
+                      >
+                        Completar
+                      </button>
+                    </div>
+                  </section>
+                ) : (
+                  <section>
+                    <h2>
+                      {actual.length
+                        ? "Todo hecho por hoy"
+                        : goals.length
+                          ? "Sin sesiones para hoy"
+                          : "Crea tu primer objetivo"}
+                    </h2>
+                    <p>
+                      {actual.length
+                        ? "Mañana · " +
+                          (tomorrow.map((x) => gBy(x.g).name).join(", ") ||
+                            "Sin sesiones previstas")
+                        : "Define tu horario y revisa cómo encaja el trabajo."}
+                    </p>
+                    <button
+                      className="primary"
+                      onClick={() => (goals.length ? plan() : create())}
+                    >
+                      {goals.length ? "Actualizar plan" : "Nuevo objetivo"}
+                    </button>
+                  </section>
+                )}
+                <button className="less" onClick={() => more(true)}>
+                  Hoy tengo menos tiempo
+                </button>
+                {!!actual.length && (
+                  <details className="finished">
+                    <summary>Hecho ({actual.length})</summary>
+                    {actual.map((x) => item({ ...x, h: 0, lock: false }, true))}
+                  </details>
+                )}
+              </div>
+              <div>
+                <section>
+                  <h2>Tu jornada</h2>
+                  {daily.map((x, i) => (
+                    <div key={x.id}>
+                      {i > 0 && x.h > daily[i - 1].h + daily[i - 1].m && (
+                        <small>
+                          Descanso ·{" "}
+                          {duration(x.h - daily[i - 1].h - daily[i - 1].m)}
+                        </small>
+                      )}
+                      {item(x)}
+                    </div>
+                  ))}
+                  <p>
+                    {duration(capacity(s, date))} disponibles ·{" "}
+                    {duration(planned)} pendientes
+                  </p>
+                  <button
+                    onClick={() =>
+                      open(
+                        "Cierre del día",
+                        <>
+                          <p>Hecho · {duration(spent)}</p>
+                          <p>Pendiente · {duration(planned)}</p>
+                          <h3>Mañana</h3>
+                          {tomorrow.length
+                            ? tomorrow.map((x) => item(x))
+                            : "Sin sesiones"}
+                        </>,
+                      )
+                    }
+                  >
+                    Cerrar el día
+                  </button>
+                </section>
+                <div className="actions">
+                  <button onClick={availability}>
+                    <Clock3 />
+                    Mi horario
+                  </button>
+                  <button onClick={plan}>
+                    <RefreshCw />
+                    Actualizar plan
+                  </button>
+                </div>
+                {!!s.history.length && (
+                  <button
+                    onClick={() => commit(undo(s), "Plan anterior recuperado")}
+                  >
+                    Deshacer último plan
+                  </button>
+                )}
+              </div>
+            </div>
+          </>
+        )}
+        {view > 0 && view < 3 && (
+          <div className="actions filters">
             <select
-              aria-label="Filtrar por área"
+              aria-label="Área"
               value={area}
               onChange={(e) => filter(e.target.value)}
             >
@@ -444,218 +782,123 @@ function App({ data }: { data: State }) {
                 </option>
               ))}
             </select>
-            {view === 1 && (
-              <>
-                <input
-                  aria-label="Fecha"
-                  type="date"
-                  value={date}
-                  onChange={(e) => e.target.value && pick(e.target.value)}
-                />
-                <select
-                  aria-label="Vista"
-                  value={range}
-                  onChange={(e) => span(+e.target.value)}
-                >
-                  <option value="1">Día</option>
-                  <option value="7">Semana</option>
-                  <option value="31">Mes</option>
-                </select>
-              </>
+            {area && (
+              <button onClick={() => editArea(aBy(area))}>Editar área</button>
             )}
+            <button onClick={plan}>Actualizar plan</button>
           </div>
         )}
-        {area && view === 0 && (
-          <div className="actions">
-            {nav.slice(1, 4).map((n, i) => (
-              <button key={n} onClick={() => navigate(i + 1, area)}>
-                {n}
-              </button>
-            ))}
-            <button onClick={() => editArea(aBy(area))}>Editar área</button>
-          </div>
-        )}
-        {view < 2 && (
+        {view === 1 && (
           <>
-            <div className="week">
+            <div className="actions">
               <button
-                aria-label="Semana anterior"
-                onClick={() => pick(add(date, -7))}
+                aria-label="Anterior"
+                onClick={() =>
+                  pick(
+                    range === 31
+                      ? add(date.slice(0, 8) + "01", -1)
+                      : add(date, -range),
+                  )
+                }
               >
                 <ChevronLeft />
               </button>
-              {week.map((d, i) => (
-                <button
-                  key={d}
-                  className={d === date ? "primary" : ""}
-                  onClick={() => pick(d)}
-                >
-                  {days[i]}
-                  <strong>{+d.slice(8)}</strong>
-                </button>
-              ))}
+              <input
+                type="date"
+                value={date}
+                onChange={(e) => e.target.value && pick(e.target.value)}
+              />
               <button
-                aria-label="Semana siguiente"
-                onClick={() => pick(add(date, 7))}
+                aria-label="Siguiente"
+                onClick={() =>
+                  pick(
+                    range === 31
+                      ? add(date.slice(0, 8) + "01", 31).slice(0, 8) + "01"
+                      : add(date, range),
+                  )
+                }
               >
                 <ChevronRight />
               </button>
+              <select
+                aria-label="Vista"
+                value={range}
+                onChange={(e) => span(+e.target.value)}
+              >
+                <option value={1}>Día</option>
+                <option value={7}>Semana</option>
+                <option value={31}>Mes</option>
+              </select>
             </div>
-            {!!overdue.length && (
-              <p className="warning">
-                {overdue.length} sesiones anteriores sin cerrar. Reorganiza para
-                recuperar el trabajo pendiente.
-              </p>
-            )}
-            <div className="grid">
-              <div>
-                {dates.map((d) => {
-                  const pending = slots.filter(
-                    (x) => x.date === d && d >= today(),
-                  );
-                  const completed = log.filter((x) => x.date === d);
+            {range > 1 && (
+              <div className="month">
+                {days.map((d) => (
+                  <small key={d}>{d}</small>
+                ))}
+                {dates.map((d, i) => {
+                  const list = slots.filter((x) => x.date === d);
                   return (
-                    <section key={d}>
-                      <div className="row">
-                        <h2>
-                          {view === 0 && d === today()
-                            ? "Objetivos de hoy"
-                            : fmt(d)}
-                        </h2>
-                        <small>
-                          {completed.length} de{" "}
-                          {pending.length + completed.length}
-                        </small>
+                    <button
+                      key={d}
+                      style={{
+                        gridColumnStart: i ? undefined : weekday(d) + 1,
+                      }}
+                      className={d === date ? "active" : ""}
+                      onClick={() => pick(d)}
+                    >
+                      {+d.slice(8)}
+                      <small>
+                        {duration(
+                          sum(list, (x) => x.m) +
+                            sum(
+                              log.filter((x) => x.date === d),
+                              (x) => x.m,
+                            ),
+                        )}
+                      </small>
+                      <div>
+                        {[...new Set(list.map((x) => color(gBy(x.g))))].map(
+                          (c) => (
+                            <i key={c} style={{ background: c }} />
+                          ),
+                        )}
                       </div>
-                      {pending.map((x) => item(x))}
-                      {completed.map((x) =>
-                        item({ ...x, h: 0, lock: false }, true),
-                      )}
-                      {!pending.length && !completed.length && (
-                        <div className="empty">
-                          <CalendarCheck />
-                          <h3>Sin sesiones para este día</h3>
-                          <p>
-                            {s.goals.length
-                              ? "Revisa tu horario y calcula una propuesta."
-                              : "Añade tu primer objetivo y define cuándo puedes estudiar."}
-                          </p>
-                          <button
-                            className="active"
-                            onClick={() => {
-                              pick(d);
-                              selected
-                                ? edit({ ...blank(selected), start: d })
-                                : editArea();
-                            }}
-                          >
-                            <Plus /> Añadir objetivo
-                          </button>
-                        </div>
-                      )}
-                    </section>
+                    </button>
                   );
                 })}
-                {!!unplanned.length && (
-                  <section>
-                    <h2>Por planificar</h2>
-                    {unplanned.map(library)}
-                  </section>
-                )}
               </div>
-              <div>
-                <section>
-                  <h2>Resumen diario</h2>
-                  <div className="row">
-                    <h1>{pct} %</h1>
-                    <small>Avance por carga estimada</small>
-                  </div>
-                  <progress max={100} value={pct} />
-                  <div className="stats">
-                    {["Disponible", "Pendiente", "Registrado"].map((t, i) => (
-                      <div key={t}>
-                        <small>{t}</small>
-                        <strong>{duration([cap, planned, spent][i])}</strong>
-                      </div>
-                    ))}
-                  </div>
-                  {overlap && (
-                    <p className="warning">
-                      Hay sesiones que coinciden en el horario.
-                    </p>
-                  )}
-                  {planned + spent > cap && (
-                    <p className="warning">
-                      Carga superior a la disponibilidad. Revisa las sesiones.
-                    </p>
-                  )}
-                </section>
-                <section>
-                  <h2>Próximos plazos</h2>
-                  {!deadlines.length && <p>No hay fechas límite pendientes.</p>}
-                  {deadlines.slice(0, 6).map((g) => (
-                    <article key={g.id}>
-                      <b>
-                        {g.due.slice(8)}/{g.due.slice(5, 7)}
-                      </b>
-                      <div
-                        style={{
-                          borderLeft: "3px solid " + aBy(g.area).color,
-                          paddingLeft: 12,
-                        }}
-                      >
-                        <button className="text" onClick={() => edit(g)}>
-                          {g.name}
-                        </button>
-                        <small>
-                          {aBy(g.area).name}{" "}
-                          {g.provisional ? "· Provisional" : ""}{" "}
-                          {g.due < today() ? "· Vencido" : ""}
-                        </small>
-                      </div>
-                    </article>
-                  ))}
-                </section>
-                {!!s.history.length && (
-                  <button
-                    onClick={() =>
-                      commit(undo(s), "Revisión deshecha. Progreso conservado.")
-                    }
-                  >
-                    Deshacer último plan
-                  </button>
-                )}
-              </div>
-            </div>
+            )}
+            <section>
+              <h2>{fmt(date)}</h2>
+              {daily.map((x) => item(x))}
+              {actual.map((x) => item({ ...x, h: 0, lock: false }, true))}
+              <button onClick={() => edit({ ...blank(selected), fixed: date })}>
+                Añadir sesión
+              </button>
+            </section>
           </>
         )}
         {view === 2 && (
-          <section>
-            <h2>Contenidos · {goals.length}</h2>
-            {goals.map(library)}
-            {!goals.length && <p>Sin contenidos para esta selección.</p>}
+          <>
+            <div className="actions filters">
+              <button onClick={importer}>
+                <Upload />
+                Importar
+              </button>
+              <button onClick={academy}>Calendario de academia</button>
+            </div>
+            {!groups.length && <p>No hay objetivos para esta selección.</p>}
+            {groups.filter((l) => !complete(l)).map(card)}
+            <details>
+              <summary>Terminados ({groups.filter(complete).length})</summary>
+              {groups.filter(complete).map(card)}
+            </details>
             {!!s.batch.length && (
               <button onClick={() => eraseBatch(s, commit)}>
                 Deshacer importación
               </button>
             )}
-          </section>
-        )}
-        {view === 3 && (
-          <section>
-            <h2>Progreso por contenido</h2>
-            <p>
-              {duration(sum(log, (x) => x.m))} registrados ·{" "}
-              {duration(
-                sum(
-                  slots.filter((x) => x.date >= today()),
-                  (x) => x.m,
-                ),
-              )}{" "}
-              previstos
-            </p>
-            {goals.map(library)}
-          </section>
+          </>
         )}
         {view === 4 && (
           <>
@@ -674,10 +917,36 @@ function App({ data }: { data: State }) {
             <section>
               <h2>Preferencias</h2>
               <div className="actions">
-                <button onClick={availability}>Disponibilidad</button>
-                <button onClick={() => commit({ ...s, dark: !s.dark })}>
-                  Modo {s.dark ? "claro" : "oscuro"}
-                </button>
+                <button onClick={availability}>Mi horario</button>
+                <label>
+                  Tema
+                  <select
+                    aria-label="Tema"
+                    value={s.theme ?? (s.dark ? "Oscuro" : "Claro")}
+                    onChange={(e) =>
+                      commit({ ...s, theme: e.target.value as State["theme"] })
+                    }
+                  >
+                    <option>Sistema</option>
+                    <option>Claro</option>
+                    <option>Oscuro</option>
+                  </select>
+                </label>
+                <label>
+                  Meta semanal
+                  <select
+                    value={s.target}
+                    onChange={(e) => commit({ ...s, target: +e.target.value })}
+                  >
+                    {[1, 2, 3, 4, 5, 6, 7].map((n) => (
+                      <option key={n} value={n}>
+                        {n} días
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <button onClick={importer}>Importar</button>
+                <button onClick={academy}>Calendario de academia</button>
                 {!s.areas.some((a) => a.name === "Demo · Ciencias") && (
                   <button
                     onClick={() => {
@@ -710,6 +979,21 @@ function App({ data }: { data: State }) {
                 cambiar de dispositivo.
               </p>
               <Backup {...props} />
+              <button
+                onClick={async () => {
+                  const before = await previous();
+                  if (before)
+                    download("copia-anterior.json", JSON.stringify(before));
+                  else notify("No hay datos anteriores a esta versión.");
+                }}
+              >
+                Descargar copia previa a la actualización
+              </button>
+              <p>
+                Importa el archivo ICS en tu calendario y activa allí los
+                avisos. Vuelve a exportar tras cada cambio. Los datos se guardan
+                en este dispositivo.
+              </p>
               <button
                 onClick={() =>
                   download(
@@ -745,7 +1029,11 @@ function App({ data }: { data: State }) {
         )}
       </main>
       {modal && (
-        <Modal title={modal.title} close={() => show(undefined)}>
+        <Modal
+          key={modal.title}
+          title={modal.title}
+          close={() => show(undefined)}
+        >
           {modal.content}
         </Modal>
       )}
@@ -763,5 +1051,3 @@ read()
       </p>,
     ),
   );
-if (import.meta.env.PROD && "serviceWorker" in navigator)
-  navigator.serviceWorker.register("./sw.js");

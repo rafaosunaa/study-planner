@@ -516,3 +516,274 @@ option {
     max-width: 55%;
   }
 }
+
+nav,
+.gear {
+  display: none;
+}
+header h1 {
+  margin-right: auto;
+}
+header {
+  margin-bottom: 26px;
+}
+header .primary {
+  padding: 10px 20px;
+}
+.summary {
+  padding: 0 0 25px;
+  flex-wrap: wrap;
+}
+.summary strong {
+  display: block;
+  font-size: 19px;
+  font-weight: 600;
+}
+.summary strong:first-letter {
+  text-transform: uppercase;
+}
+.summary small {
+  margin: 4px 0;
+  font-size: 15px;
+}
+.signal {
+  font-weight: 650;
+}
+.green {
+  color: #087044;
+}
+.amber {
+  color: #975707;
+}
+.red,
+.error {
+  color: #bb2735;
+}
+.dark .green {
+  color: #57e7af;
+}
+.dark .amber {
+  color: #ffc361;
+}
+.dark .red,
+.dark .error {
+  color: #ff9797;
+}
+.now {
+  background: linear-gradient(115deg, var(--side), var(--bg));
+  padding: 30px;
+}
+.now > small {
+  font-size: 12px;
+  letter-spacing: 1.6px;
+  color: var(--blue);
+  font-weight: bold;
+}
+.now h2 {
+  margin: 16px 0 6px;
+  font-size: 30px;
+}
+.now p {
+  font-size: 17px;
+}
+.start {
+  width: 100%;
+  margin: 25px 0 14px;
+  padding: 14px;
+  font-size: 18px;
+}
+.less {
+  color: var(--blue);
+  margin: 0 auto 15px;
+}
+.now .actions button {
+  flex: 1;
+}
+.filters {
+  margin: 16px 0;
+}
+.grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.grid article,
+.part,
+.notice {
+  flex-wrap: wrap;
+}
+.grid article .grow {
+  flex-basis: 60%;
+}
+article button,
+article .tag {
+  font-size: 13px;
+}
+.part .grow {
+  min-width: 50%;
+}
+details {
+  margin: 12px 0;
+}
+summary {
+  cursor: pointer;
+  padding: 9px 0;
+  font-weight: 600;
+}
+.finished article,
+.removed {
+  opacity: 0.72;
+}
+.removed {
+  text-decoration: line-through;
+}
+.changed {
+  border-left: 3px solid var(--blue);
+  padding-left: 8px;
+}
+.changes {
+  max-height: 34vh;
+  overflow: auto;
+}
+.month {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  text-align: center;
+  gap: 4px;
+  margin: 18px 0;
+}
+.month button {
+  display: block;
+  border: 1px solid var(--line);
+  padding: 8px 0;
+}
+.month button small {
+  display: block;
+  font-size: 12px;
+}
+.month i {
+  height: 7px;
+  width: 7px;
+  margin: 0 2px;
+}
+.intervals {
+  display: grid;
+  grid-template-columns: 52px 1fr auto;
+  align-items: center;
+}
+.intervals .row {
+  justify-content: start;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.intervals button {
+  font-size: 13px;
+}
+.focus {
+  text-align: center;
+  padding: 35px 0;
+}
+.focus h1 {
+  font-size: 74px;
+  font-variant-numeric: tabular-nums;
+}
+.focus button,
+.focus h2,
+.focus .actions {
+  margin: 18px auto;
+  justify-content: center;
+}
+label {
+  display: block;
+}
+dialog label {
+  margin-bottom: 7px;
+}
+dialog {
+  overscroll-behavior: contain;
+}
+[aria-invalid="true"] {
+  outline: 2px solid #c44843;
+}
+@media (max-width: 1100px) {
+  .grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 800px) {
+  .gear {
+    display: flex;
+  }
+  main {
+    padding-bottom: 105px;
+  }
+  header {
+    margin-bottom: 14px;
+    gap: 1px;
+  }
+  header h1 {
+    font-size: 24px;
+  }
+  header button {
+    padding: 9px 7px;
+  }
+  header .primary {
+    padding: 8px;
+    font-size: 13px;
+  }
+  nav {
+    display: flex;
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    z-index: 5;
+    justify-content: space-around;
+    border-top: 1px solid var(--line);
+    background: var(--bg);
+    padding: 6px 0 calc(6px + env(safe-area-inset-bottom));
+  }
+  nav button {
+    font-size: 12px;
+    flex-direction: column;
+    gap: 3px;
+    padding: 6px;
+  }
+  .now {
+    padding: 20px;
+    margin-bottom: 8px;
+  }
+  .now h2 {
+    font-size: 25px;
+  }
+  .summary {
+    padding-bottom: 12px;
+  }
+  .summary strong {
+    font-size: 16px;
+  }
+  .summary small {
+    font-size: 13px;
+  }
+  .intervals {
+    grid-template-columns: 38px minmax(0, 1fr) 58px;
+  }
+  .intervals input[type="time"] {
+    width: 92px;
+    padding: 4px;
+  }
+  .intervals button {
+    padding: 4px;
+  }
+  .month {
+    gap: 2px;
+  }
+  .month button small {
+    font-size: 10px;
+  }
+  .actions,
+  .row {
+    flex-wrap: wrap;
+  }
+  .part .grow {
+    flex-basis: 100%;
+  }
+}

@@ -1,125 +1,263 @@
 import { useState } from "react";
-import { today, clock, done, id, type Slot, type State } from "./model.ts";
-import { simulate, normalize } from "./planner.ts";
+import { today, clock, done, id, sum, type Slot, type State } from "./model.ts";
+import { simulate, normalize, ranges } from "./planner.ts";
 import { Field, Form, type Commit } from "./forms.tsx";
+import { applyPlan, backlog, duration, remember } from "./study.ts";
+type Props = { s: State; commit: Commit };
+export function Diff({
+  s,
+  result,
+}: {
+  s: State;
+  result: ReturnType<typeof simulate>;
+}) {
+  const rows = result.proposed;
+  const removed = s.slots.filter(
+    (x) =>
+      x.date >= today() &&
+      !result.slots.some((y) => y.id === x.id && y.q === x.q && y.m === x.m),
+  );
+  const deficit = sum(result.missing, (r) => r.m);
+  return (
+    <section>
+      <b>
+        {rows.length} sesiones · {removed.length} cambios ·{" "}
+        {deficit ? duration(deficit) + " sin asignar" : "Sin déficit"}
+      </b>
+      {result.warnings.map((w, i) => (
+        <p key={i} className="warning">
+          {w}
+        </p>
+      ))}
+      {result.missing.map(({ g, m, q }) => (
+        <p key={g.id} className="warning">
+          {g.subject} · {g.name} · {q} {g.unit} sin asignar ({duration(m)})
+        </p>
+      ))}
+      <div className="changes">
+        {[...new Set([...rows, ...removed].map((x) => x.date))]
+          .sort()
+          .map((d) => (
+            <details key={d}>
+              <summary>
+                {d} ·{" "}
+                {duration(
+                  sum(
+                    result.slots.filter((x) => x.date === d),
+                    (x) => x.m,
+                  ),
+                )}
+              </summary>
+              {[...removed, ...rows]
+                .filter((x) => x.date === d)
+                .map((x) => (
+                  <p
+                    key={(removed.includes(x) ? "old" : "new") + x.id}
+                    className={
+                      removed.includes(x)
+                        ? "removed"
+                        : s.slots.some((y) => y.id === x.id && y.q === x.q)
+                          ? ""
+                          : "changed"
+                    }
+                  >
+                    {removed.includes(x) ? "Antes · " : ""}
+                    {clock(x.h)} · {s.goals.find((g) => g.id === x.g)?.name} ·{" "}
+                    {x.q} uds. · {duration(x.m)}
+                  </p>
+                ))}
+            </details>
+          ))}
+      </div>
+    </section>
+  );
+}
 export function Proposal({
   s,
   commit,
   area,
-}: {
-  s: State;
-  commit: Commit;
+  quick = false,
+  missed = false,
+  advance = false,
+}: Props & {
   area: string;
+  quick?: boolean;
+  missed?: boolean;
+  advance?: boolean;
 }) {
-  const [result, set] = useState<ReturnType<typeof simulate>>();
-  const [scope, select] = useState(area);
+  const [budget, limit] = useState<number>(),
+    [checked, tick] = useState<string[]>([]),
+    [policy, setPolicy] = useState(""),
+    [scope, select] = useState(area),
+    [n, setDays] = useState(7),
+    [early, rush] = useState(advance);
+  const past = backlog(s);
+  let next = { ...s };
+  if (missed) {
+    for (const x of past.filter((x) => checked.includes(x.id))) {
+      const g = s.goals.find((g) => g.id === x.g)!;
+      next = record(
+        next,
+        x,
+        Math.min(x.q, g.total - done(next, g.id)),
+        x.m,
+        x.date,
+      );
+    }
+    next.closed = [...s.closed, ...past.map((x) => x.id)];
+  }
+  if (budget !== undefined) {
+    let left =
+      budget +
+      sum(
+        s.log.filter((l) => l.date === today()),
+        (l) => l.m,
+      ) +
+      s.reserve;
+    const windows = ranges(s, today()).map(([a, b]): [number, number] => {
+      const m = Math.min(b - a, left);
+      left -= m;
+      return [a, a + m];
+    });
+    next = {
+      ...next,
+      exceptions: { ...s.exceptions, [today()]: windows[0] ?? [0, 0] },
+      special: { ...s.special, [today()]: windows.slice(1) },
+    };
+  }
+  if (policy === "review")
+    next = {
+      ...next,
+      goals: next.goals.map((g) =>
+        g.phase === "Repaso" &&
+        s.log.some(
+          (l) =>
+            l.rating === "Bien" &&
+            s.goals.find((t) => t.id === l.g)?.bundle === g.bundle,
+        )
+          ? { ...g, total: Math.max(done(s, g.id), Math.ceil(g.total / 2)) }
+          : g,
+      ),
+    };
+  const p = simulate(next, today(), n, scope, early, policy === "priority");
+  const deficit = sum(p.missing, (x) => x.m);
   return (
     <>
-      <Form
-        label="Calcular propuesta"
-        submit={(v) => set(simulate(s, today(), +v.n, scope, !!v.early))}
-      >
-        <label>
-          Alcance
-          <select
-            value={scope}
-            onChange={(e) => {
-              select(e.target.value);
-              set(undefined);
-            }}
-          >
-            <option value="">Todas las áreas</option>
-            {s.areas.map((a) => (
-              <option key={a.id} value={a.id}>
-                {a.name}
-              </option>
-            ))}
-            {s.goals.map((g) => (
-              <option key={g.id} value={g.id}>
-                {g.name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          Días desde hoy
-          <input
-            type="number"
-            min="1"
-            max="366"
-            required
-            defaultValue="7"
-            name="n"
-            onChange={() => set(undefined)}
-          />
-        </label>
-        <label>
-          <input name="early" type="checkbox" onChange={() => set(undefined)} />{" "}
-          Adelantar al primer hueco
-        </label>
-      </Form>
-      {result && (
-        <section>
-          <h3>{result.proposed.length} sesiones nuevas</h3>
+      {missed && (
+        <>
+          <h3>¿Hiciste estas sesiones?</h3>
+          {past.map((x) => (
+            <label key={x.id}>
+              <input
+                type="checkbox"
+                checked={checked.includes(x.id)}
+                onChange={(e) =>
+                  tick(
+                    e.target.checked
+                      ? [...checked, x.id]
+                      : checked.filter((k) => k !== x.id),
+                  )
+                }
+              />
+              {x.date} · {s.goals.find((g) => g.id === x.g)?.name} · {x.q} uds.
+            </label>
+          ))}
           <p>
-            Se conservan los bloqueos y el trabajo fuera del alcance. Los plazos
-            y la holgura determinan el orden.
+            {past.length - checked.length} sesiones por redistribuir desde hoy.
           </p>
-          {result.warnings.map((w, i) => (
-            <p key={i}>{w}</p>
-          ))}
-          {result.missing.map(({ g, q, m }) => (
-            <p className="warning" key={g.id}>
-              {g.name} · Sin asignar {q} {g.unit} ({m} min) ·{" "}
-              {g.due || "Sin plazo"}
-            </p>
-          ))}
-          {!!result.missing.length && (
-            <p>
-              Amplía la disponibilidad, reduce la cantidad o revisa los plazos
-              flexibles.
-            </p>
-          )}
-          <button
-            className="primary"
-            onClick={() =>
-              commit(
-                {
-                  ...s,
-                  slots: result.slots,
-                  history: [s.slots, ...s.history].slice(0, 10),
-                },
-                "Plan aplicado",
-              )
-            }
-          >
-            Aplicar plan
-          </button>
-          {[
-            [
-              "Antes",
-              s.slots.filter(
-                (x) =>
-                  !result.slots.some(
-                    (y) => y.id === x.id && !result.proposed.includes(y),
-                  ),
-              ),
-            ],
-            ["Propuesta", result.proposed],
-          ].map(([label, rows]) => (
-            <div key={String(label)}>
-              <h4>{String(label)}</h4>
-              {(rows as Slot[]).map((x) => (
-                <p key={x.id}>
-                  {x.date} · {clock(x.h)} ·{" "}
-                  {s.goals.find((g) => g.id === x.g)?.name} · {x.q} uds. · {x.m}{" "}
-                  min
-                </p>
-              ))}
-            </div>
-          ))}
-        </section>
+        </>
       )}
+      {quick && (
+        <div className="actions">
+          {[0, 15, 30, 60].map((m) => (
+            <button
+              key={m}
+              className={budget === m ? "active" : ""}
+              onClick={() => {
+                limit(m);
+                rush(true);
+              }}
+            >
+              {m ? m + " min" : "Nada"}
+            </button>
+          ))}
+        </div>
+      )}
+      {!quick && !missed && (
+        <div className="fields">
+          <label>
+            Alcance
+            <select value={scope} onChange={(e) => select(e.target.value)}>
+              <option value="">Todas las áreas</option>
+              {[...s.areas, ...s.goals].map((g) => (
+                <option key={g.id} value={g.id}>
+                  {g.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Horizonte mínimo (días)
+            <input
+              type="number"
+              name="n"
+              min="1"
+              max="366"
+              defaultValue={7}
+              onChange={(e) => {
+                if (e.target.validity.valid && +e.target.value)
+                  setDays(+e.target.value);
+              }}
+            />
+          </label>
+          <label>
+            <input
+              type="checkbox"
+              checked={early}
+              onChange={(e) => rush(e.target.checked)}
+            />{" "}
+            Adelantar al primer hueco
+          </label>
+        </div>
+      )}
+      <p>
+        Se calcula hasta el último plazo, respetando bloqueos y priorizando la
+        menor holgura.
+      </p>
+      {(!!deficit || policy) && (
+        <>
+          <p>
+            Para cubrir el déficit añade {duration(deficit)} en Mi horario antes
+            de los plazos, o compara estos ajustes.
+          </p>
+          <select
+            aria-label="Alternativas"
+            value={policy}
+            onChange={(e) => setPolicy(e.target.value)}
+          >
+            <option value="">Mantener el reparto</option>
+            <option value="review">
+              Reducir a la mitad repasos valorados bien
+            </option>
+            <option value="priority">Primero lo marcado como importante</option>
+          </select>
+        </>
+      )}
+      <Diff s={next} result={p} />
+      <button
+        className="primary"
+        disabled={quick && budget === undefined}
+        onClick={() =>
+          commit(
+            applyPlan(next, p),
+            deficit
+              ? "Plan aplicado con " + duration(deficit) + " sin asignar"
+              : "Plan actualizado · sin déficit",
+          )
+        }
+      >
+        Aplicar plan
+      </button>
     </>
   );
 }
@@ -141,7 +279,9 @@ export function Progress({
   s,
   x,
   commit,
+  measured,
 }: {
+  measured?: number;
   s: State;
   x: Slot;
   commit: Commit;
@@ -154,15 +294,59 @@ export function Progress({
       </p>
       <Form
         label="Registrar progreso"
-        submit={(v) =>
-          commit(
-            record(s, x, +v.q, +v.m, v.date),
-            "Progreso registrado. Reorganiza si cambia tu ritmo.",
+        submit={(v) => {
+          const q = v.page ? +v.page - done(s, g.id) : +v.q;
+          if (
+            q < 0 ||
+            q + done(s, g.id) - (s.log.find((l) => l.id === x.id)?.q ?? 0) >
+              g.total
           )
-        }
+            throw Error("Revisa la página alcanzada o las unidades realizadas");
+          const next = record(s, x, q, +v.m, v.date);
+          next.log[next.log.length - 1].rating = v.rating;
+          const reviewed = remember(next, g, v.rating, v.date);
+          return commit(
+            v.rating
+              ? applyPlan(reviewed, simulate(reviewed, today(), 7))
+              : reviewed,
+            q > x.q || (q === x.q && +v.m > 0 && +v.m < x.m)
+              ? "Has ganado tiempo"
+              : "Progreso registrado",
+          );
+        }}
       >
         <Field label="Unidades realizadas" name="q" type="number" value={x.q} />
-        <Field name="m" type="number" label="Minutos reales" value={x.m} />
+        <Field
+          name="m"
+          type="number"
+          label="Minutos reales"
+          value={measured ?? x.m}
+        />
+        {g.unit === "páginas" && !s.log.some((l) => l.id === x.id) && (
+          <label>
+            Última página alcanzada (opcional)
+            <input
+              name="page"
+              type="number"
+              min={done(s, g.id)}
+              max={g.total}
+            />
+          </label>
+        )}
+        <label className="wide">
+          Cierra los apuntes y explica lo aprendido durante 5 minutos. ¿Cómo ha
+          ido?
+          <select name="rating">
+            <option value="">Sin valoración</option>
+            <option>Bien</option>
+            <option>Regular</option>
+            <option>Mal</option>
+          </select>
+          <small>
+            Al valorar se actualiza el plan con los repasos de 1, 3 y 7 días. Si
+            sale mal se añade otro.
+          </small>
+        </label>
         <Field
           name="date"
           type="date"

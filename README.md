@@ -8,13 +8,18 @@ Agenda personal en español para convertir páginas, preguntas o ejercicios en s
 
 ## Primera jornada
 
-1. Abre **Disponibilidad** y define un intervalo por día. Dos horas iguales significan descanso. El margen se indica en minutos.
-2. Elige un área o crea una con **+**. Añade un objetivo con su cantidad y ritmo. Por ejemplo, 120 páginas a 12 páginas por hora equivalen a 10 horas. Deja vacío el día fijo si quieres repartirlo.
-3. En **Reorganizar**, selecciona el alcance y el horizonte desde hoy. Comprueba los déficits y aplica la propuesta. El calendario muestra listas de día, semana o mes.
-4. Pulsa una sesión para registrar unidades y minutos reales. La casilla completa todas las unidades con cero minutos registrados hasta que indiques el tiempo. Puedes corregir el registro desde la agenda. Reorganiza cuando cambien los datos.
-5. Exporta una copia en Configuración. El modo local no sincroniza equipos. Al borrar los datos del navegador perderás el historial sin copia.
+1. En **Hoy → Mi horario**, añade tantos tramos como necesites. Horas iguales indican descanso. Una excepción reemplaza el día entero. Por defecto no hay horas reservadas.
+2. Pulsa **Nuevo → Nuevo objetivo**. Selecciona examen, actividad u otro, escribe el nombre y la fecha, añade partes y revisa el cálculo. En un examen puedes reservar tiempo para temas sin concretar. Al añadir una parte conocida baja el contador de estimadas.
+3. Comprueba el reparto antes de aplicarlo. La duración del horizonte nunca acorta el cálculo de un plazo activo. Usa **Actualizar plan** para comparar la carga o elegir un área. Los bloques fijos se mantienen.
+4. En **Hoy**, pulsa **Empezar**. Elige un arranque de 10 minutos o bloques de 25 o 50. Al terminar indica las unidades o la página alcanzada. Valora tu recuerdo para proponer repasos. Completar directamente deja el tiempo real sin medir.
+5. Usa **Hoy tengo menos tiempo** para limitar la jornada sin cambiar la semana. Al volver tras días sin abrir, revisa qué sesiones completaste. Deshacer inmediato recupera la instantánea anterior. Deshacer último plan solo modifica asignaciones.
+6. Ve a **Configuración** para exportar una copia con adjuntos y registros. Los datos se guardan en este navegador. Cambiar de perfil o eliminar el almacenamiento requiere restaurar una copia. Para recibir avisos importa el ICS en un calendario y vuelve a exportar cuando cambie el plan.
 
-La demo opcional añade un área ficticia. Para retirarla, usa Configuración → Editar → Mover a papelera. Los objetivos de un área en la papelera se conservan para restaurarlos.
+En móvil usa el engranaje para abrir los ajustes. En escritorio están al pie del menú lateral. La demo opcional añade un área ficticia que se puede retirar desde Editar área → Mover a papelera.
+
+## Academia
+
+En **Mis objetivos → Calendario de academia**, pega una línea por fecha, por ejemplo, «Tema 1; 40 páginas; 21/12». Selecciona el año de inicio y revisa los cambios propuestos. Los títulos deben ser únicos dentro del área. Una fila sin cantidad propone tres horas. Las fechas repetidas se reconocen por el nombre y el área para actualizar sin duplicar registros.
 
 ## Importación
 
@@ -26,12 +31,12 @@ PDF propone el número de páginas si la primera contiene texto. DOCX propone p�
 
 Node 22.22.0 y npm 10. Ejecuta `npm ci`, `npm run dev` y abre la dirección indicada con la ruta `/study-planner/`. Para producción, `npm run check` ejecuta lint básico, TypeScript, pruebas de Node y Vite. Instala Chromium con `npx playwright install --with-deps chromium --only-shell` y ejecuta `npm run e2e`. La prueba usa el build mediante Vite Preview en el puerto 4173.
 
-En un repositorio público, selecciona GitHub Actions en Settings → Pages. El flujo de main verifica la aplicación y publica únicamente dist. Para otro nombre ajusta BASE_PATH y la ruta de pruebas. El service worker almacena recursos estáticos. Cierra las pestañas anteriores para activar una actualización.
+En un repositorio público, selecciona GitHub Actions en Settings → Pages. El flujo de main verifica la aplicación y publica únicamente dist. Para otro nombre ajusta BASE_PATH y la ruta de pruebas. El service worker almacena recursos estáticos. A partir de esta versión, pulsa Actualizar ahora cuando la nueva versión esté lista.
 
 ## Diseño y límites
 
 React, TypeScript, Vite e IndexedDB. [Motor](docs/planner.md) · [Esquema](docs/data-schema.md) · [Pruebas](docs/requirements.md) · [Pendientes](docs/backlog.md) · [Vista móvil](docs/mobile.png).
 
-Primera versión. Horas orientativas dentro de la jornada civil completa, sin descontar automáticamente el reloj actual. Ajusta la excepción del día cuando empieces tarde. Los bloqueos manuales pueden causar conflictos. Las dependencias se programan a partir del día siguiente. No hay sincronización, OCR, corrección de test ni predicción de notas.
+Versión 2. Horas orientativas dentro de la jornada civil completa, sin descontar automáticamente el reloj actual. Ajusta la excepción del día cuando empieces tarde. Los bloqueos manuales pueden causar conflictos. Las dependencias se programan a partir del día siguiente. No hay sincronización, OCR, corrección de test ni predicción de notas.
 
 El proyecto no concede por ahora licencia de reutilización. Dependencias directas según sus paquetes: React, React DOM, Zod, Papa Parse y fflate (MIT), idb y lucide-react (ISC), PDF.js (Apache-2.0).

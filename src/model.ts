@@ -52,6 +52,20 @@ export const goal = z.object({
   filename: z.string().optional(),
   external: z.string().optional(),
   cancel: z.boolean(),
+  unknown: num.default(0),
+  rehearsal: num.default(50),
+  mock: z.number().min(0).max(1000).default(3),
+  bundle: key.optional(),
+  kind: z.enum(["Examen", "Actividad", "Otro"]).default("Otro"),
+  subject: z.string().default(""),
+  factor: z.number().min(1).max(3).default(1),
+  margin: num.max(365).default(0),
+  phase: z
+    .enum(["Estudio", "Repaso", "Simulacro", "Estimación", "Recuerdo"])
+    .default("Estudio"),
+  academy: z.boolean().default(false),
+  auto: z.boolean().default(false),
+  related: key.optional(),
 });
 const slot = z.object({
   id: key,
@@ -62,7 +76,14 @@ const slot = z.object({
   h: num.max(1439),
   lock: z.boolean(),
 });
-const progress = z.object({ id: key, g: key, date, q: num, m: num });
+const progress = z.object({
+  id: key,
+  g: key,
+  date,
+  q: num,
+  m: num,
+  rating: z.string().optional(),
+});
 const windowSchema = z
   .tuple([num.max(1439), num.max(1440)])
   .refine(([a, b]) => a <= b);
@@ -79,6 +100,14 @@ const schema = z.object({
   history: z.array(z.array(slot)),
   batch: z.array(key),
   dark: z.boolean(),
+  theme: z.enum(["Sistema", "Claro", "Oscuro"]).optional(),
+  target: num.min(1).max(7).default(5),
+  extra: z
+    .array(z.array(windowSchema))
+    .length(7)
+    .default(() => Array.from({ length: 7 }, () => [])),
+  special: z.record(date, z.array(windowSchema)).default({}),
+  closed: z.array(key).default([]),
 });
 export type State = z.infer<typeof schema>;
 export type Goal = z.infer<typeof goal>;
@@ -106,6 +135,11 @@ export const initial = (): State => ({
   history: [],
   batch: [],
   dark: false,
+  theme: "Sistema",
+  target: 5,
+  extra: Array.from({ length: 7 }, () => []),
+  special: {},
+  closed: [],
 });
 export const blank = (area: string): Goal => ({
   id: id(),
@@ -125,6 +159,16 @@ export const blank = (area: string): Goal => ({
   notes: "",
   url: "",
   cancel: false,
+  unknown: 0,
+  rehearsal: 50,
+  mock: 3,
+  kind: "Otro",
+  subject: "",
+  factor: 1,
+  margin: 0,
+  phase: "Estudio",
+  academy: false,
+  auto: false,
 });
 export const sum = <T>(a: T[], fn: (v: T) => number) =>
   a.reduce((s, v) => s + fn(v), 0);
@@ -133,7 +177,8 @@ export const done = (s: State, g: string) =>
     s.log.filter((l) => l.g === g),
     (l) => l.q,
   );
-export const minutes = (g: Goal, q: number) => Math.ceil((q * 60) / g.rate);
+export const minutes = (g: Goal, q: number) =>
+  Math.ceil((q * 60 * g.factor) / g.rate);
 export function validate(data: unknown) {
   const s = schema.parse(data);
   for (const rows of [s.areas, s.goals, s.log, s.slots, ...s.history])

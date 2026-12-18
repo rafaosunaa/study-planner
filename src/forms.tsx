@@ -1,8 +1,9 @@
+import { ask, warn } from "./messages.ts";
 import { useState, type ReactNode } from "react";
 import {
   blank,
-  blankArea,
   clock,
+  blankArea,
   done,
   id,
   minutes,
@@ -27,10 +28,31 @@ export function Form({
   submit: (v: Record<string, string>) => unknown;
   label?: string;
 }) {
+  const [error, setError] = useState("");
   return (
     <form
+      noValidate
       onSubmit={async (e) => {
         e.preventDefault();
+        setError("");
+        const bad = Array.from(
+          e.currentTarget.querySelectorAll<HTMLInputElement>(
+            "input,textarea,select",
+          ),
+        ).find((input) => !input.validity.valid);
+        if (bad) {
+          bad.focus();
+          bad.setAttribute("aria-invalid", "true");
+          const tip = document.createElement("small");
+          tip.className = "error";
+          tip.textContent = "Revisa este campo. " + bad.validationMessage;
+          bad.after(tip);
+          bad.oninput = () => {
+            tip.remove();
+            bad.removeAttribute("aria-invalid");
+          };
+          return;
+        }
         try {
           await submit(
             Object.fromEntries(new FormData(e.currentTarget)) as Record<
@@ -39,11 +61,16 @@ export function Form({
             >,
           );
         } catch (err) {
-          alert(err instanceof Error ? err.message : "Datos inválidos");
+          setError(err instanceof Error ? err.message : "Datos inválidos");
         }
       }}
     >
       <div className="fields">{children}</div>
+      {error && (
+        <p role="alert" className="error">
+          {error}
+        </p>
+      )}
       <button className="primary">{label}</button>
     </form>
   );
@@ -84,7 +111,7 @@ export function AreaForm({
 }: { a?: Area } & Props) {
   return (
     <Form
-      submit={(v) => {
+      submit={async (v) => {
         const areas = s.areas.filter((x) => x.id !== a.id);
         areas.splice(+v.order - 1, 0, {
           ...a,
@@ -95,6 +122,40 @@ export function AreaForm({
           status: v.status as Area["status"],
           hidden: !!v.hidden,
         });
+        const affected = s.goals.filter(
+          (g) =>
+            g.area === a.id &&
+            !g.cancel &&
+            (g.fixed || g.due) &&
+            done(s, g.id) < g.total,
+        );
+        if (
+          affected.length &&
+          v.status !== a.status &&
+          ["Pausada", "Archivada"].includes(v.status)
+        ) {
+          if (!v.move)
+            throw Error(
+              "Hay " +
+                affected.length +
+                " partes con fecha pendientes. Termínalas antes de cambiar el estado o elige un área de destino.",
+            );
+          if (
+            !(await ask(
+              "Se moverán " +
+                affected.length +
+                " partes pendientes antes de cambiar el estado. ¿Continuar?",
+            ))
+          )
+            return;
+          return commit({
+            ...s,
+            areas,
+            goals: s.goals.map((g) =>
+              affected.includes(g) ? { ...g, area: v.move } : g,
+            ),
+          });
+        }
         return commit({ ...s, areas });
       }}
     >
@@ -110,12 +171,15 @@ export function AreaForm({
           s.areas.findIndex((x) => x.id === a.id) + 1 || s.areas.length + 1
         }
       />
-      <Field
-        name="priority"
-        label="Prioridad"
-        type="number"
-        value={a.priority}
-      />
+      <label>
+        Prioridad
+        <select name="priority" defaultValue={a.priority}>
+          <option value={1}>Baja</option>
+          <option value={2}>Normal</option>
+          <option value={3}>Importante</option>
+          <option value={4}>Urgente</option>
+        </select>
+      </label>
       <label>
         Estado
         <select
@@ -131,12 +195,27 @@ export function AreaForm({
         <input name="hidden" type="checkbox" defaultChecked={a.hidden} />{" "}
         Ocultar en el menú
       </label>
+      {s.areas.includes(a) && (
+        <label className="wide">
+          Si pausas o archivas, mover pendientes con fecha a
+          <select name="move">
+            <option value="">Terminar primero</option>
+            {s.areas
+              .filter((x) => x.id !== a.id && x.status === "Activa")
+              .map((x) => (
+                <option key={x.id} value={x.id}>
+                  {x.name}
+                </option>
+              ))}
+          </select>
+        </label>
+      )}
       {s.areas.includes(a) && a.status !== "Papelera" && (
         <button
           type="button"
-          onClick={() => {
+          onClick={async () => {
             if (
-              confirm(
+              await ask(
                 "¿Mover a la papelera el área y sus " +
                   s.goals.filter((g) => g.area === a.id).length +
                   " objetivos? Puedes recuperarlos en Configuración.",
@@ -212,7 +291,7 @@ export function GoalForm({ s, g, commit }: { g: Goal } & Props) {
         next.slots = normalize(next, today());
         return commit(
           next,
-          "Objetivo guardado. Reorganiza para distribuir el trabajo flexible.",
+          "Objetivo guardado. Actualiza el plan para distribuir el trabajo flexible.",
         );
       }}
     >
@@ -248,12 +327,15 @@ export function GoalForm({ s, g, commit }: { g: Goal } & Props) {
         />{" "}
         Plazo provisional
       </label>
-      <Field
-        name="priority"
-        type="number"
-        label="Prioridad (mayor primero)"
-        value={g.priority}
-      />
+      <label>
+        Prioridad
+        <select name="priority" defaultValue={g.priority}>
+          <option value={1}>Baja</option>
+          <option value={2}>Normal</option>
+          <option value={3}>Importante</option>
+          <option value={4}>Urgente</option>
+        </select>
+      </label>
       <Field
         name="fixed"
         label="Día fijo (opcional)"
@@ -288,8 +370,8 @@ export function GoalForm({ s, g, commit }: { g: Goal } & Props) {
       {g.file && (
         <button
           type="button"
-          onClick={() => {
-            if (confirm("¿Quitar el archivo sin borrar el progreso?"))
+          onClick={async () => {
+            if (await ask("¿Quitar el archivo sin borrar el progreso?"))
               commit({
                 ...s,
                 goals: s.goals.map((x) =>
@@ -306,9 +388,9 @@ export function GoalForm({ s, g, commit }: { g: Goal } & Props) {
       {previous && (
         <button
           type="button"
-          onClick={() => {
+          onClick={async () => {
             if (
-              confirm(
+              await ask(
                 "¿Eliminar el objetivo, sus sesiones, revisiones y progreso?",
               )
             )
@@ -327,12 +409,14 @@ export function GoalForm({ s, g, commit }: { g: Goal } & Props) {
     </Form>
   );
 }
-export function eraseBatch(s: State, commit: Commit) {
+export async function eraseBatch(s: State, commit: Commit) {
   if (s.log.some((l) => s.batch.includes(l.g)))
-    return alert(
+    return warn(
       "El lote tiene progreso. Revisa los objetivos individualmente.",
     );
-  if (confirm("¿Quitar los objetivos de la última importación y sus sesiones?"))
+  if (
+    await ask("¿Quitar los objetivos de la última importación y sus sesiones?")
+  )
     commit({
       ...s,
       batch: [],
@@ -365,15 +449,33 @@ export function ImportForm({ s, area, commit }: { area: string } & Props) {
           " altas · " +
           (rows.length - fresh.length) +
           " duplicados omitidos";
-        if (!fresh.length) return alert(summary);
-        if (!confirm(summary + ". ¿Guardar?")) return;
+        if (!fresh.length) return warn(summary);
+        if (!(await ask(summary + ". ¿Guardar?"))) return;
         if (file) {
           fresh[0].file = await encode(file);
           fresh[0].filename = file.name;
         }
         await commit(
-          { ...s, batch: fresh.map((g) => g.id), goals: s.goals.concat(fresh) },
-          "Importación guardada. Reorganiza para ver la carga.",
+          {
+            ...s,
+            batch: fresh.map((g) => g.id),
+            goals: s.goals.concat(fresh),
+            slots: [
+              ...s.slots,
+              ...fresh
+                .filter((g) => g.fixed)
+                .map((g) => ({
+                  id: id(),
+                  date: g.fixed,
+                  g: g.id,
+                  h: g.hour,
+                  m: minutes(g, g.total),
+                  q: g.total,
+                  lock: true,
+                })),
+            ],
+          },
+          "Importación guardada. Actualiza el plan para ver la carga.",
         );
       }}
     >
@@ -393,7 +495,7 @@ export function ImportForm({ s, area, commit }: { area: string } & Props) {
               set(await inspect(f));
               attach(f);
             } catch (err) {
-              alert(String(err) + " Puedes pegar una lista manualmente.");
+              warn(String(err) + " Puedes pegar una lista manualmente.");
             } finally {
               wait(false);
             }
@@ -437,7 +539,7 @@ export function Backup({ s, commit }: Props) {
             try {
               const next = validate(JSON.parse(await f.text()));
               if (
-                confirm(
+                await ask(
                   next.areas.length +
                     " áreas, " +
                     next.goals.length +
@@ -448,75 +550,12 @@ export function Backup({ s, commit }: Props) {
               )
                 await commit(next);
             } catch {
-              alert("Copia no válida. Se conservan tus datos.");
+              warn("Copia no válida. Se conservan tus datos.");
             }
           }}
         />
       </label>
     </>
-  );
-}
-export function Availability({ s, commit }: Props) {
-  return (
-    <Form
-      submit={(v) => {
-        const exceptions = { ...s.exceptions };
-        if (v.date) {
-          if (v.clear) delete exceptions[v.date];
-          else exceptions[v.date] = [parseTime(v.a), parseTime(v.b)];
-        }
-        return commit(
-          {
-            ...s,
-            reserve: +v.reserve,
-            exceptions,
-            week: days.map((d) => [
-              parseTime(v[d + "a"]),
-              parseTime(v[d + "b"]),
-            ]),
-          },
-          "Horario guardado. Reorganiza para aplicarlo.",
-        );
-      }}
-    >
-      <p className="wide">
-        Una franja diaria en hora de Madrid. Usa la misma hora de inicio y fin
-        para descansar.
-      </p>
-      {days.map((d, i) => (
-        <div className="row wide" key={d}>
-          <b>{d}</b>
-          {["a", "b"].map((k, j) => (
-            <input
-              key={k}
-              type="time"
-              required
-              aria-label={d + (j ? " fin" : " inicio")}
-              name={d + k}
-              defaultValue={clock(s.week[i][j])}
-            />
-          ))}
-        </div>
-      ))}
-      <Field
-        name="reserve"
-        type="number"
-        label="Margen diario (min)"
-        value={s.reserve}
-      />
-      <Field name="date" type="date" label="Excepción por fecha" />
-      <Field name="a" label="Inicio excepcional" type="time" value="00:00" />
-      <Field name="b" label="Fin excepcional" type="time" value="00:00" />
-      <label>
-        <input name="clear" type="checkbox" /> Quitar excepción de la fecha
-        elegida
-      </label>
-      <p>
-        {Object.entries(s.exceptions)
-          .map(([d, w]) => d + " · " + w.map(clock).join(" – "))
-          .join(", ")}
-      </p>
-    </Form>
   );
 }
 export function demo(s: State) {
