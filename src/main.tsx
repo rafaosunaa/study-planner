@@ -600,8 +600,14 @@ function App({ data }: { data: State }) {
     <div className={"app " + (dark ? "dark" : "")}>
       <aside>
         <h2>
-          <Layers />
-          Study Planner
+          <button
+            className="brand"
+            aria-label="Study Planner, ir a Hoy"
+            onClick={() => navigate(0)}
+          >
+            <Layers />
+            Study Planner
+          </button>
         </h2>
         {navigation}
         <hr />

@@ -113,3 +113,20 @@ test("importación duplicada y cancelación", async ({ page: p }) => {
     p.locator("article").getByText("Historia", { exact: true }),
   ).toHaveCount(1);
 });
+
+test("el icono y el nombre de la aplicación vuelven a Hoy", async ({ page }) => {
+  await page.goto("./");
+  const brand = page.getByRole("button", { name: "Study Planner, ir a Hoy" });
+  const title = page.locator("main header h1");
+  await page.getByRole("button", { name: "Universidad", exact: true }).click();
+  await brand.locator("svg").click();
+  await expect(title).toHaveText("Hoy");
+  await page.getByRole("button", { name: "Calendario", exact: true }).click();
+  await expect(page.getByLabel("Área", { exact: true })).toHaveValue("");
+  await page.locator("main input[type=date]").fill("2028-01-15");
+  await brand.click();
+  await expect(title).toHaveText("Hoy");
+  await page.getByRole("button", { name: "Calendario", exact: true }).click();
+  const today = new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Madrid" });
+  await expect(page.locator("main input[type=date]")).toHaveValue(today);
+});
