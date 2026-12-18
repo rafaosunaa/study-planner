@@ -1,3 +1,5 @@
+import { ExamProgress } from "./review.tsx";
+import { Reader, countPages } from "./reader.tsx";
 import { useState, type ReactNode } from "react";
 import {
   BookOpen,
@@ -108,7 +110,7 @@ export function CourseForm({
     </Form>
   );
 }
-export function FileLink({ m }: { m: Material }) {
+export function FileLink({ m, start }: { m: Material; start?: number }) {
   if (m.url)
     return (
       <a href={m.url} rel="noreferrer" target="_blank">
@@ -118,13 +120,16 @@ export function FileLink({ m }: { m: Material }) {
     );
   if (m.data)
     return (
-      <a
-        href={"data:application/octet-stream;base64," + m.data}
-        download={m.filename}
-      >
-        <FileText />
-        {m.name}
-      </a>
+      <>
+        <a
+          href={"data:application/octet-stream;base64," + m.data}
+          download={m.filename}
+        >
+          <FileText />
+          {m.name}
+        </a>
+        <Reader m={m} start={start} />
+      </>
     );
   return (
     <details>
@@ -225,6 +230,9 @@ function MaterialForm({
                   id: id(),
                   name: file.name,
                   filename: file.name,
+                  pages: /\.pdf$/i.test(file.name)
+                    ? await countPages(file)
+                    : undefined,
                   data,
                 });
               else if (!rows.includes(existing)) rows.push(existing);
@@ -483,6 +491,75 @@ function ExamForm({ s, commit, c, exam }: Inside & { exam?: Exam }) {
     </Form>
   );
 }
+function Measure({ item }: { item?: Material }) {
+  const key = item?.id ?? "minutes";
+  const [unit, setUnit] = useState(item?.pages ? "páginas" : "minutos");
+  return (
+    <div className="wide measure">
+      <b>{item?.name || "Carga de estudio"}</b>
+      <label>
+        Medir en
+        <select
+          name={"unit" + key}
+          value={unit}
+          onChange={(e) => setUnit(e.target.value)}
+        >
+          <option>minutos</option>
+          <option>páginas</option>
+          <option>ejercicios</option>
+          <option>preguntas</option>
+        </select>
+      </label>
+      <div key={unit} className="fields">
+        {unit === "páginas" ? (
+          <>
+            <Field
+              name={"from" + key}
+              type="number"
+              label="Primera página"
+              value={1}
+              min={1}
+            />
+            <Field
+              name={key}
+              type="number"
+              label="Última página"
+              min={1}
+              value={item?.pages}
+            />
+            {item?.pages && (
+              <small className="wide">
+                {item.pages} páginas detectadas. Puedes excluir portada e
+                índice.
+              </small>
+            )}
+          </>
+        ) : (
+          <Field
+            name={key}
+            label={unit === "minutos" ? "Minutos previstos" : "Cantidad"}
+            type="number"
+            min={1}
+          />
+        )}
+        {unit !== "minutos" && (
+          <>
+            <Field
+              name={"rate" + key}
+              label={unit + " por hora"}
+              type="number"
+              min={1}
+            />
+            <label>
+              <input name={"auto" + key} type="checkbox" /> Ajustar al ritmo de
+              mis sesiones
+            </label>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
 function Prepare({ c, s, commit, exam }: Inside & { exam: Exam }) {
   const items = s.materials.filter(
     (m) =>
@@ -493,78 +570,85 @@ function Prepare({ c, s, commit, exam }: Inside & { exam: Exam }) {
   );
   const [chosen, select] = useState<string[]>([]),
     [proposal, set] = useState<State>();
-  if (proposal) {
-    const p = simulate(proposal, today(), 7);
-    return (
-      <>
-        <Diff s={proposal} result={p} />
-        <button
-          className="primary"
-          onClick={() => commit(applyPlan(proposal, p), "Plan actualizado")}
-        >
-          Aplicar plan
-        </button>
-        <button onClick={() => set(undefined)}>Volver</button>
-      </>
-    );
-  }
   return (
-    <Form
-      label="Revisar plan"
-      submit={(v) => {
-        const selected = items.filter((m) => chosen.includes(m.id));
-        if (!selected.length && !v.topic?.trim())
-          throw Error(
-            "Selecciona el material que quieres estudiar o añade un tema.",
+    <>
+      {proposal &&
+        (() => {
+          const p = simulate(proposal, today(), 7);
+          return (
+            <>
+              <Diff s={proposal} result={p} />
+              <button
+                className="primary"
+                onClick={() =>
+                  commit(applyPlan(proposal, p), "Plan actualizado")
+                }
+              >
+                Aplicar plan
+              </button>
+              <button onClick={() => set(undefined)}>Volver</button>
+            </>
           );
-        const goals = (selected.length ? selected : [undefined]).map((m) => ({
-          ...blank(c.area),
-          courseId: c.id,
-          examId: exam.id,
-          materialId: m?.id,
-          subject: exam.name,
-          group: c.name,
-          kind: "Examen" as const,
-          due: exam.date,
-          name: m?.name ?? v.topic.trim(),
-          total: +v[m?.id ?? "minutes"],
-          unit: "minutos",
-          rate: 60,
-        }));
-        set({ ...s, goals: s.goals.concat(goals) });
-      }}
-    >
-      <p className="wide">
-        {c.name} · {exam.name} · {format(exam)}. El estudio se reparte hasta el
-        día anterior.
-      </p>
-      {items.length > 0 && (
-        <CheckList items={items} chosen={chosen} onChange={select} />
-      )}
-      {chosen.length ? (
-        items
-          .filter((m) => chosen.includes(m.id))
-          .map((m) => (
-            <Field
-              key={m.id}
-              name={m.id}
-              label={m.name + " · minutos previstos"}
-              type="number"
-              min={1}
-            />
-          ))
-      ) : (
-        <>
-          <Field name="topic" label="Tema para estudiar" required />
-          <Field
-            name="minutes"
-            label="Minutos previstos"
-            type="number"
-            min={1}
-          />
-        </>
-      )}
-    </Form>
+        })()}
+      <div hidden={!!proposal}>
+        <Form
+          label="Revisar plan"
+          submit={(v) => {
+            const selected = items.filter((m) => chosen.includes(m.id));
+            if (!selected.length && !v.topic?.trim())
+              throw Error(
+                "Selecciona el material que quieres estudiar o añade un tema.",
+              );
+            const goals = (selected.length ? selected : [undefined]).map(
+              (m) => {
+                const key = m?.id ?? "minutes";
+                const unit = v["unit" + key];
+                const firstPage =
+                  unit === "páginas" ? +v["from" + key] : undefined;
+                const total = +v[key] - (firstPage ?? 1) + 1;
+                if (total < 1 || (firstPage && m?.pages && +v[key] > m.pages))
+                  throw Error("El rango de páginas no es válido.");
+                return {
+                  ...blank(c.area),
+                  courseId: c.id,
+                  examId: exam.id,
+                  materialId: m?.id,
+                  subject: exam.name,
+                  group: c.name,
+                  kind: "Examen" as const,
+                  due: exam.date,
+                  name: m?.name ?? v.topic.trim(),
+                  total,
+                  firstPage,
+                  unit,
+                  auto: !!v["auto" + key],
+                  rate: unit === "minutos" ? 60 : +v["rate" + key],
+                };
+              },
+            );
+            set({ ...s, goals: s.goals.concat(goals) });
+          }}
+        >
+          <p className="wide">
+            {c.name} · {exam.name} · {format(exam)}. El estudio se reparte hasta
+            el día anterior.
+          </p>
+          {items.length > 0 && (
+            <CheckList items={items} chosen={chosen} onChange={select} />
+          )}
+          {chosen.length ? (
+            items
+              .filter((m) => chosen.includes(m.id))
+              .map((m) => <Measure key={m.id} item={m} />)
+          ) : (
+            <>
+              <Field name="topic" label="Tema para estudiar" required />
+              <Measure />
+            </>
+          )}
+        </Form>
+      </div>
+    </>
   );
 }
 export function CoursePanel({
@@ -700,6 +784,7 @@ export function CoursePanel({
                   </div>
                   <button onClick={() => schedule(e)}>Editar examen</button>
                 </div>
+                <ExamProgress s={s} e={e} />
                 {files
                   .filter((m) => e.materials.includes(m.id))
                   .map((m) => (

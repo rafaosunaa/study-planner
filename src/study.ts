@@ -212,7 +212,7 @@ export function remember(s: State, g: Goal, rating: string, date: string) {
 }
 export const remaining = (s: State, g: Goal) =>
   Math.max(0, g.total - done(s, g.id));
-export function rangeLabel(s: State, x: Slot) {
+export function rangeStart(s: State, x: Slot) {
   const g = s.goals.find((g) => g.id === x.g)!;
   const start =
     done(s, g.id) +
@@ -225,7 +225,12 @@ export function rangeLabel(s: State, x: Slot) {
       ),
       (y) => y.q,
     ) +
-    1;
+    (g.unit === "páginas" ? (g.firstPage ?? 1) : 1);
+  return start;
+}
+export function rangeLabel(s: State, x: Slot) {
+  const g = s.goals.find((g) => g.id === x.g)!;
+  const start = rangeStart(s, x);
   return g.unit === "minutos"
     ? duration(x.q)
     : g.unit + " " + start + "–" + (start + x.q - 1);

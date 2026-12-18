@@ -49,11 +49,27 @@ test("agenda, persistencia, copia y móvil", async ({ page: p, context }) => {
   await button("Pausar");
   await button("Continuar");
   await button("Terminar");
+  await button("Cerrar");
+  await button("Retomar");
+  await expect(p.getByRole("button", { name: "Continuar" })).toBeVisible();
+  await button("Terminar");
+  await fill("note", "Revisar el núcleo");
+  await p.getByLabel("Crear ficha de repaso").check();
+  await fill("question", "¿Qué almacena el núcleo?");
+  await fill("answer", "ADN");
   await fill("q", "30");
   await fill("m", "150");
   await button("Registrar progreso");
   await expect(p.locator("dialog")).toHaveCount(0);
   await p.reload();
+  await p.locator(".recall-link").click();
+  await button("Ver respuesta");
+  await expect(p.locator("dialog")).toContainText("ADN");
+  await button("Bien");
+  await button("Guardar ronda (1)");
+  await expect(p.locator(".recall-link")).toContainText("Al día");
+  await p.locator(".journal summary").click();
+  await expect(p.locator(".history")).toContainText("Revisar el núcleo");
   await button("Mis objetivos");
   await expect(p.getByText(/30 \/ 120/)).toBeVisible();
   await button("Actualizar plan");
@@ -114,7 +130,9 @@ test("importación duplicada y cancelación", async ({ page: p }) => {
   ).toHaveCount(1);
 });
 
-test("el icono y el nombre de la aplicación vuelven a Hoy", async ({ page }) => {
+test("el icono y el nombre de la aplicación vuelven a Hoy", async ({
+  page,
+}) => {
   await page.goto("./");
   const brand = page.getByRole("button", { name: "Study Planner, ir a Hoy" });
   const title = page.locator("main header h1");
@@ -127,6 +145,8 @@ test("el icono y el nombre de la aplicación vuelven a Hoy", async ({ page }) =>
   await brand.click();
   await expect(title).toHaveText("Hoy");
   await page.getByRole("button", { name: "Calendario", exact: true }).click();
-  const today = new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Madrid" });
+  const today = new Date().toLocaleDateString("sv-SE", {
+    timeZone: "Europe/Madrid",
+  });
   await expect(page.locator("main input[type=date]")).toHaveValue(today);
 });

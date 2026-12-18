@@ -149,3 +149,17 @@ test("academia, cambio de fecha, repaso y compatibilidad", () => {
   delete s.goals[0].factor;
   assert.equal(validate(s).extra.length, 7);
 });
+
+import { rangeLabel } from "../src/study.ts";
+import { today } from "../src/model.ts";
+test("rango del PDF tras avance parcial y otra sesión prevista", () => {
+  const s = setup(20);
+  const g = s.goals[0];
+  g.firstPage = 6;
+  g.unit = "páginas";
+  s.log.push({ id: "avance", g: g.id, date: today(), q: 3, m: 30 });
+  const x = { id: "bloque", g: g.id, date: today(), h: 540, q: 4, m: 40 };
+  s.slots.push(x);
+  assert.equal(rangeLabel(s, x), "páginas 9–12");
+  assert.equal(rangeLabel(s, { ...x, h: 600 }), "páginas 13–16");
+});

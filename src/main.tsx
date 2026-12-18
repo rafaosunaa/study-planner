@@ -1,7 +1,15 @@
+import { Journal, RecallButton, Queue } from "./review.tsx";
 import { CourseForm, Courses, CoursePanel, FileLink } from "./courses.tsx";
 import type { Course } from "./model.ts";
 import { Wizard, Academy, Availability } from "./editor.tsx";
-import { color, distance, rangeLabel, backlog, risk } from "./study.ts";
+import {
+  color,
+  distance,
+  rangeLabel,
+  rangeStart,
+  backlog,
+  risk,
+} from "./study.ts";
 import { Focus } from "./focus.tsx";
 import { warn } from "./messages.ts";
 import {
@@ -143,6 +151,15 @@ function App({ data }: { data: State }) {
     busy.current = true;
     try {
       const updated = await save(next, s.rev);
+      const logged = new Set(updated.log.map((l) => l.id));
+      for (const x of s.slots)
+        if (logged.has(x.id)) {
+          try {
+            localStorage.removeItem("focus-" + x.id);
+          } catch {
+            /* El registro ya está guardado en IndexedDB. */
+          }
+        }
       revert(s);
       set(updated);
       show(undefined);
@@ -284,12 +301,16 @@ function App({ data }: { data: State }) {
   const deadlines = goals
     .filter((g) => g.due && active(s, g) && done(s, g.id) < g.total)
     .sort((a, b) => a.due.localeCompare(b.due));
-  const link = (g: Goal) => (
+  const link = (g: Goal, x?: Slot) => (
     <>
       {s.materials
         .filter((m) => m.id === g.materialId)
         .map((m) => (
-          <FileLink key={m.id} m={m} />
+          <FileLink
+            key={m.id}
+            m={m}
+            start={x && g.unit === "páginas" ? rangeStart(s, x) : 1}
+          />
         ))}
       {g.url && (
         <a target="_blank" rel="noreferrer" href={g.url}>
@@ -337,7 +358,7 @@ function App({ data }: { data: State }) {
               {duration(x.m)}
             </span>
             {x.lock && "Fija"}
-            {link(g)}
+            {link(g, complete ? undefined : x)}
           </div>
           <small>
             {[
@@ -778,15 +799,17 @@ function App({ data }: { data: State }) {
                         .filter(Boolean)
                         .join(" · ")}
                     </h2>
-                    <p>
+                    <div>
                       {rangeLabel(s, first)} · {duration(first.m)} ·{" "}
-                      {clock(first.h)} {link(gBy(first.g))}
-                    </p>
+                      {clock(first.h)} {link(gBy(first.g), first)}
+                    </div>
                     <button
                       className="primary start"
                       onClick={() => focus(first)}
                     >
-                      Empezar
+                      {localStorage.getItem("focus-" + first.id)
+                        ? "Retomar"
+                        : "Empezar"}
                     </button>
                     <div className="actions">
                       <button onClick={() => progress(first)}>Registrar</button>
@@ -839,6 +862,10 @@ function App({ data }: { data: State }) {
               <div>
                 <section>
                   <h2>Tu jornada</h2>
+                  <RecallButton
+                    s={s}
+                    open={() => open("Fichas de repaso", <Queue {...props} />)}
+                  />
                   {daily.map((x, i) => (
                     <div key={x.id}>
                       {i > 0 && x.h > daily[i - 1].h + daily[i - 1].m && (
@@ -848,8 +875,16 @@ function App({ data }: { data: State }) {
                         </small>
                       )}
                       {item(x)}
+                      {i > 0 && !daily.slice(0, i).some((y) => y.g === x.g) && (
+                        <button onClick={() => focus(x)}>
+                          {localStorage.getItem("focus-" + x.id)
+                            ? "Retomar"
+                            : "Estudiar ahora"}
+                        </button>
+                      )}
                     </div>
                   ))}
+                  <Journal s={s} />
                   <p>
                     {duration(capacity(s, date))} disponibles ·{" "}
                     {duration(planned)} pendientes
@@ -1014,15 +1049,28 @@ function App({ data }: { data: State }) {
         {view === 2 && (
           <>
             {course ? (
-              <CoursePanel
-                key={course.id}
-                {...props}
-                c={course}
-                search={search}
-                rename={() => courseForm(course)}
-                open={open}
-                back={() => navigate(2, course.area)}
-              />
+              <>
+                <CoursePanel
+                  key={course.id}
+                  {...props}
+                  c={course}
+                  search={search}
+                  rename={() => courseForm(course)}
+                  open={open}
+                  back={() => navigate(2, course.area)}
+                />
+                <RecallButton
+                  s={s}
+                  course={course.id}
+                  open={() =>
+                    open(
+                      "Fichas de repaso",
+                      <Queue {...props} course={course.id} />,
+                    )
+                  }
+                />
+                <Journal s={s} course={course.id} />
+              </>
             ) : (
               <Courses
                 s={s}

@@ -48,6 +48,7 @@ const material = z
       "Otro",
     ]),
     filename: z.string().optional(),
+    pages: positive.optional(),
     data: z.string().optional(),
     url: z.string().optional(),
     text: z.string().optional(),
@@ -102,6 +103,7 @@ export const goal = z.object({
   courseId: key.optional(),
   examId: key.optional(),
   materialId: key.optional(),
+  firstPage: positive.optional(),
   kind: z.enum(["Examen", "Actividad", "Otro"]).default("Otro"),
   subject: z.string().default(""),
   factor: z.number().min(1).max(3).default(1),
@@ -129,6 +131,17 @@ const progress = z.object({
   q: num,
   m: num,
   rating: z.string().optional(),
+  note: z.string().optional(),
+  card: z
+    .object({
+      question: title,
+      answer: title,
+      next: date,
+      history: z.array(
+        z.object({ date, grade: z.enum(["Otra vez", "Difícil", "Bien"]) }),
+      ),
+    })
+    .optional(),
 });
 const windowSchema = z
   .tuple([num.max(1439), num.max(1440)])

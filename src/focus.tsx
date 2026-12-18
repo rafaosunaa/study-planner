@@ -1,6 +1,7 @@
+import { FileLink } from "./courses.tsx";
 import { useEffect, useState } from "react";
 import type { State, Slot } from "./model.ts";
-import { rangeLabel } from "./study.ts";
+import { rangeStart, rangeLabel } from "./study.ts";
 type Timer = {
   key: string;
   minutes: number;
@@ -38,7 +39,20 @@ export function Focus({
     return () => clearInterval(handle);
   }, []);
   useEffect(() => {
+    if (!timer.minutes) return;
     localStorage.setItem(key, JSON.stringify(timer));
+    return () => {
+      if (timer.start && localStorage.getItem(key) === JSON.stringify(timer)) {
+        localStorage.setItem(
+          key,
+          JSON.stringify({
+            ...timer,
+            start: 0,
+            elapsed: timer.elapsed + Math.max(0, Date.now() - timer.start),
+          }),
+        );
+      }
+    };
   }, [timer, key]);
   const limit =
     (timer.rest
@@ -53,6 +67,11 @@ export function Focus({
   const left = Math.ceil((limit - elapsed) / 1000),
     total = timer.studied + (timer.rest ? 0 : elapsed);
   const goal = s.goals.find((g) => g.id === x.g)!;
+  const material = s.materials.find((m) => m.id === goal.materialId);
+  const prior = s.log
+    .filter((l) => l.g === goal.id && l.note)
+    .sort((a, b) => a.date.localeCompare(b.date))
+    .at(-1);
   function start(minutes: number) {
     const time = Date.now();
     refresh(time);
@@ -71,6 +90,14 @@ export function Focus({
         {goal.subject} · {goal.name}
       </h2>
       <p>{rangeLabel(s, x)}</p>
+      {material && (
+        <FileLink
+          m={material}
+          start={goal.unit === "páginas" ? rangeStart(s, x) : 1}
+        />
+      )}
+      {prior && <p>Tu última nota · {prior.note}</p>}
+      <small>Al cerrar se pausa el cronómetro.</small>
       {!timer.minutes || (!left && timer.minutes === 10) ? (
         <>
           <p>
@@ -130,7 +157,10 @@ export function Focus({
       {timer.minutes > 0 && (
         <button
           onClick={() => {
-            localStorage.removeItem(key);
+            localStorage.setItem(
+              key,
+              JSON.stringify({ ...timer, start: 0, elapsed }),
+            );
             finish(total ? Math.max(1, Math.round(total / 60000)) : 0);
           }}
         >

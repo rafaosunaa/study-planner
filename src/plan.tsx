@@ -287,6 +287,9 @@ export function Progress({
   commit: Commit;
 }) {
   const g = s.goals.find((t) => t.id === x.g)!;
+  const prior = s.log.find((l) => l.id === x.id);
+  const offset = (g.firstPage ?? 1) - 1;
+  const [card, addCard] = useState(!!prior?.card);
   return (
     <>
       <p>
@@ -295,7 +298,7 @@ export function Progress({
       <Form
         label="Registrar progreso"
         submit={(v) => {
-          const q = v.page ? +v.page - done(s, g.id) : +v.q;
+          const q = v.page ? +v.page - offset - done(s, g.id) : +v.q;
           if (
             q < 0 ||
             q + done(s, g.id) - (s.log.find((l) => l.id === x.id)?.q ?? 0) >
@@ -303,7 +306,19 @@ export function Progress({
           )
             throw Error("Revisa la página alcanzada o las unidades realizadas");
           const next = record(s, x, q, +v.m, v.date);
-          next.log[next.log.length - 1].rating = v.rating;
+          const event = next.log[next.log.length - 1];
+          event.rating = v.rating;
+          event.note = v.note?.trim();
+          if (card) {
+            if (!v.question?.trim() || !v.answer?.trim())
+              throw Error("Escribe la pregunta y la respuesta");
+            event.card = {
+              question: v.question.trim(),
+              answer: v.answer.trim(),
+              next: prior?.card?.next ?? today(),
+              history: prior?.card?.history ?? [],
+            };
+          }
           const reviewed = remember(next, g, v.rating, v.date);
           return commit(
             v.rating
@@ -315,7 +330,16 @@ export function Progress({
           );
         }}
       >
-        <Field label="Unidades realizadas" name="q" type="number" value={x.q} />
+        <Field
+          label="Unidades realizadas"
+          name="q"
+          type="number"
+          value={
+            g.unit === "minutos" && measured !== undefined
+              ? Math.min(measured, x.q)
+              : x.q
+          }
+        />
         <Field
           name="m"
           type="number"
@@ -328,15 +352,15 @@ export function Progress({
             <input
               name="page"
               type="number"
-              min={done(s, g.id)}
-              max={g.total}
+              min={offset + done(s, g.id)}
+              max={offset + g.total}
             />
           </label>
         )}
         <label className="wide">
           Cierra los apuntes y explica lo aprendido durante 5 minutos. ¿Cómo ha
           ido?
-          <select name="rating">
+          <select name="rating" defaultValue={prior?.rating}>
             <option value="">Sin valoración</option>
             <option>Bien</option>
             <option>Regular</option>
@@ -347,6 +371,41 @@ export function Progress({
             sale mal se añade otro.
           </small>
         </label>
+        <label className="wide">
+          Para la próxima sesión
+          <textarea
+            name="note"
+            defaultValue={prior?.note}
+            rows={2}
+            placeholder="¿Dónde te quedaste? ¿Qué necesitas practicar?"
+          />
+        </label>
+        <label className="wide">
+          <input
+            type="checkbox"
+            checked={card}
+            onChange={(e) => addCard(e.target.checked)}
+          />{" "}
+          Crear ficha de repaso
+        </label>
+        {card && (
+          <div className="wide recall-fields">
+            <Field
+              name="question"
+              label="Pregunta"
+              value={prior?.card?.question}
+              required
+            />
+            <label>
+              Respuesta
+              <textarea
+                required
+                name="answer"
+                defaultValue={prior?.card?.answer}
+              />
+            </label>
+          </div>
+        )}
         <Field
           name="date"
           type="date"

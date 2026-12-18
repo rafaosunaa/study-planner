@@ -1026,3 +1026,104 @@ dialog .fields details .fields {
     display: block;
   }
 }
+.reader {
+  width: min(920px, 94vw);
+  text-align: left;
+}
+.reader input {
+  width: 5em;
+}
+.paper {
+  overflow: auto;
+  max-height: 62dvh;
+  background: #eee;
+  margin-top: 12px;
+}
+.paper canvas {
+  display: block;
+  background: white;
+}
+.read,
+.recall-link {
+  background: var(--light);
+  color: var(--blue);
+}
+.measure,
+.recall-fields,
+.exam-status,
+.recall,
+.card-list {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+.measure,
+.journal,
+.recall-link {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 14px;
+}
+.recall-link,
+.journal {
+  width: 100%;
+  margin: 16px 0;
+  text-align: left;
+}
+.recall-link span {
+  flex: 1;
+}
+.recall-link small,
+.card-list small {
+  display: block;
+}
+.journal summary,
+.recall summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.week-bars {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  align-items: end;
+  text-align: center;
+  margin: 20px auto 10px;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.week-bars div div {
+  background: var(--blue);
+  width: 45%;
+  border-radius: 5px;
+  margin: 6px auto;
+}
+.card-list {
+  border-top: 1px solid var(--line);
+  padding: 12px 0;
+  gap: 4px;
+  overflow-wrap: anywhere;
+}
+.history {
+  max-height: 310px;
+  overflow: auto;
+}
+.card-list p,
+.recall p {
+  white-space: pre-wrap;
+}
+.recall p,
+.exam-status {
+  background: var(--side);
+  padding: 14px;
+  border-radius: 12px;
+}
+.exam-status {
+  margin: 12px 0;
+}
+.exam-status progress {
+  width: 100%;
+  accent-color: var(--blue);
+}
+.recall button {
+  justify-content: center;
+}
